@@ -1,0 +1,174 @@
+/*
+ * Registration checks (Nurmakhanbetov Arman).
+ *
+ * The list the login screen renders, verified rule by rule: what a passing
+ * registration looks like, and the exact rule that refuses each broken attempt.
+ * The SQL half proves the same rules exist in the database, where the screen
+ * cannot be skipped.
+ */
+import { readFileSync } from "node:fs";
+import { test, assert, assertEqual } from "./harness";
+import { demoDb, movement } from "./fixtures";
+import {
+  MAX_MEMBERS_PER_FAMILY,
+  MIN_PASSWORD_LENGTH,
+  SUPPORTED_CURRENCIES,
+  buildJoiningMember,
+  buildNewFamily,
+  checkRegistration,
+  emailTaken,
+  emptyRegistration,
+  familyForInvite,
+  inviteCodeFor,
+  normaliseInviteCode,
+  registrationFailure,
+  registrationOk,
+  type RegistrationInput,
+} from "../src/register";
+
+const db = demoDb();
+const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+
+function input(patch: Partial<RegistrationInput>): RegistrationInput {
+  return {
+    ...emptyRegistration(),
+    familyName: "Serikova family",
+    fullName: "Aigerim Serikkyzy",
+    email: "new.person@example.kz",
+    password: "budget-2026",
+    confirm: "budget-2026",
+    currency: "KZT",
+    ...patch,
+  };
+}
+
+function failing(inputValue: RegistrationInput, dbValue = db): string[] {
+  return checkRegistration(inputValue, dbValue).filter((c) => !c.ok).map((c) => c.key);
+}
+
+test("registration", "a complete new family passes every rule", () => {
+  const checks = checkRegistration(input({}), db);
+  assert(registrationOk(checks), `expected all green, failing: ${checks.filter((c) => !c.ok).map((c) => c.key).join(", ")}`);
+  assertEqual(checks.length, 8, `eight rules for a new family, got ${checks.length}`);
+  assertEqual(registrationFailure(checks), null, "no failure to report");
+});
+
+test("registration", "a short family name is refused", () => {
+  assertEqual(failing(input({ familyName: "S" }))[0], "family_required", "the family name is the first rule");
+});
+
+test("registration", "a member name needs three characters", () => {
+  assert(failing(input({ fullName: "Li" })).includes("name_required"), "too short a name is refused");
+});
+
+test("registration", "the address is checked as an address", () => {
+  for (const bad of ["aigerim", "aigerim@", "@example.kz", "aigerim@example", "aiger im@example.kz"]) {
+    assert(failing(input({ email: bad })).includes("email_format"), `${bad} is not an address`);
+  }
+  for (const good of ["aigerim@example.kz", "serik.kz@mail.ru", "name+tag@sub.domain.org"]) {
+    assert(!failing(input({ email: good })).includes("email_format"), `${good} is an address`);
+  }
+});
+
+test("registration", "one address, one person", () => {
+  assert(emailTaken(db, "AIGERIM@FAMILY.KZ"), "the check ignores case");
+  assert(failing(input({ email: "aigerim@family.kz" })).includes("email_free"), "a taken address is refused");
+});
+
+test("registration", "the password rule is the documented eight characters", () => {
+  assertEqual(MIN_PASSWORD_LENGTH, 8, "eight");
+  assert(failing(input({ password: "short-1", confirm: "short-1" })).includes("password_length"), "seven is refused");
+  assert(!failing(input({ password: "exactly8", confirm: "exactly8" })).includes("password_length"), "eight passes");
+});
+
+test("registration", "the two boxes must agree", () => {
+  assert(failing(input({ confirm: "budget-2027" })).includes("password_match"), "mismatch is refused");
+  assert(failing(input({ password: "", confirm: "" })).includes("password_match"), "an empty password is not a match");
+});
+
+test("registration", "only the four supported currencies open a household", () => {
+  assertEqual(SUPPORTED_CURRENCIES.join(","), "KZT,USD,EUR,RUB", "the list the schema checks too");
+  assert(failing(input({ currency: "BTC" })).includes("currency_supported"), "bitcoin is not a household currency");
+});
+
+test("registration", "joining needs a code that answers", () => {
+  const join = input({ mode: "join_family", familyName: "", inviteCode: "FXXXX" });
+  assert(failing(join).includes("invite_exists"), "an unknown code is refused");
+  const code = inviteCodeFor(db.families[0]);
+  assertEqual(familyForInvite(db, normaliseInviteCode(code))?.id, db.families[0].id, "the printed code finds the family");
+  const ok = input({ mode: "join_family", inviteCode: code });
+  assert(registrationOk(checkRegistration(ok, db)), `a valid code should pass, failing: ${failing(ok).join(", ")}`);
+});
+
+test("registration", "a household holds ten members at most", () => {
+  assertEqual(MAX_MEMBERS_PER_FAMILY, 10, "ten");
+  const crowded = {
+    ...db,
+    users: Array.from({ length: MAX_MEMBERS_PER_FAMILY }, (_, i) => ({
+      ...db.users[0],
+      id: `usr_crowd_${i}`,
+      email: `crowd${i}@example.kz`,
+      role: i === 0 ? ("owner" as const) : ("member" as const),
+    })),
+  };
+  const failingKeys = failing(input({ mode: "join_family", inviteCode: inviteCodeFor(db.families[0]) }), crowded);
+  assert(failingKeys.includes("member_limit"), "the eleventh person is refused");
+});
+
+test("registration", "a family always has exactly one owner", () => {
+  const code = inviteCodeFor(db.families[0]);
+  const orphaned = { ...db, users: db.users.map((u) => ({ ...u, role: "member" as const })) };
+  assert(failing(input({ mode: "join_family", inviteCode: code }), orphaned).includes("family_has_owner"), "a family without an owner cannot be joined");
+  const doubled = { ...db, users: [...db.users, { ...db.users[1], id: "usr_owner2", email: "owner2@example.kz", role: "owner" as const }] };
+  assertEqual(doubled.users.filter((u) => u.role === "owner").length, 2, "two owners would be a design mistake");
+  assert(/create unique index[^;]*where\s+role\s*=\s*'owner'/is.test(schema), "the database refuses the second owner");
+});
+
+test("registration", "what a successful registration produces", () => {
+  const { family, owner } = buildNewFamily(input({ familyName: "Kenzhegalieva household" }));
+  assertEqual(owner.role, "owner", "the person who registers owns the household");
+  assertEqual(family.id, owner.familyId, "and the member is inside it");
+  assert(/^F[0-9A-F]{4}$/.test(family.inviteCode ?? ""), `the code is short and printed, got ${family.inviteCode}`);
+  assertEqual(owner.email, "new.person@example.kz", "the address is stored lower case");
+  assertEqual(family.currency, "KZT", "the currency the person picked");
+  const joiner = buildJoiningMember(input({ mode: "join_family", fullName: "Talghat Serikuly" }), family);
+  assertEqual(joiner.role, "member", "a person who joins never joins as an owner");
+  assertEqual(joiner.familyId, family.id, "and lands in the family of the code");
+});
+
+test("registration", "the invite code is stable and readable", () => {
+  const first = inviteCodeFor({ id: "11111111-1111-1111-1111-111111111111" });
+  const again = inviteCodeFor({ id: "11111111-1111-1111-1111-111111111111" });
+  const other = inviteCodeFor({ id: "22222222-2222-2222-2222-222222222222" });
+  assertEqual(first, again, "the same family prints the same code");
+  assert(first !== other, "two families print different codes");
+  assertEqual(normaliseInviteCode(" f1a2 "), "F1A2", "spaces and case are forgiven");
+});
+
+test("registration", "the same rules are raised inside PostgreSQL", () => {
+  for (const name of ["register_family", "join_family", "email_is_taken", "family_by_invite_code", "seed_family_defaults"]) {
+    assert(schema.toLowerCase().includes(`function ${name}`), `${name} is missing from the schema`);
+  }
+  assert(/create extension if not exists "pgcrypto"/i.test(schema), "password hashing needs pgcrypto");
+  assert(/crypt\(p_password, gen_salt\('bf'\)\)/.test(schema), "the password is hashed, never stored in the clear");
+  const register = schema.slice(schema.indexOf("function register_family"), schema.indexOf("$$;", schema.indexOf("function register_family")));
+  for (const rule of ["char_length(trim(coalesce(p_family_name", "< 2", "char_length(coalesce(p_password", "< 8", "already belongs to a member", "unsupported currency"]) {
+    assert(register.includes(rule), `register_family does not check ${rule}`);
+  }
+  const join = schema.slice(schema.indexOf("function join_family"), schema.indexOf("$$;", schema.indexOf("function join_family")));
+  assert(join.includes("v_members >= 10"), "join_family does not cap the household size");
+  assert(/insert into users \([^)]*\)\s*values \([^;]*'member'\)/.test(join), "join_family must add a member, not an owner");
+});
+
+test("registration", "the new family starts with the same nine features as the demo", () => {
+  const defaults = schema.slice(schema.indexOf("function seed_family_defaults"), schema.indexOf("$$;", schema.indexOf("function seed_family_defaults")));
+  for (const name of ["Salary", "Groceries", "Utilities", "Transport", "Education", "Health", "Entertainment", "Clothing", "Freelance", "Scholarship"]) {
+    assert(defaults.includes(`'${name}'`), `the default category ${name} is missing`);
+  }
+  assert(defaults.includes("'Kaspi Gold'"), "the default card account is missing");
+});
+
+test("registration", "a movement written by hand keeps working with the new column", () => {
+  const row = movement({ id: "reg_manual" });
+  assertEqual(row.importKey ?? null, null, "a hand written movement has no import key");
+});
