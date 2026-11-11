@@ -1,0 +1,1327 @@
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "./store";
+import { useT, Card, Button, Field, Badge, Modal, Empty } from "./ui";
+import { formatMoney, currentPeriod, periodList, totalsFor, spendingByCategory, budgetRows, monthlyTrend, tagIdsFor, search, toCsv, type SearchHit } from "./selectors";
+import type { Account, PermissionKey, Recurrence, Role, Transaction, TxType } from "./types";
+import { can as canRole, PERMISSIONS, ROLES, permissionsOf } from "./types";
+import type { ValidationErrors } from "./store";
+import { languageNames } from "./i18n";
+import type { Lang } from "./types";
+import {
+  EMPTY_FILTER,
+  NEAR_LIMIT,
+  applyFilters,
+  budgetStateCounts,
+  describeFilter,
+  isFiltered,
+  loadPresets,
+  removePreset,
+  savePreset,
+  starterPresets,
+  type BudgetState,
+  type FilterPreset,
+  type FilterState,
+} from "./filters";
+import { formatLabel, type ImportPreview } from "./import";
+import { SAMPLE_STATEMENTS } from "./samples";
+import { SUPPORTED_CURRENCIES, emptyRegistration, registrationOk, type RegistrationInput } from "./register";
+
+/* ---------------------------------------------------------- register panel */
+
+/**
+ * The live tick list Arman's checks produce: every rule is recomputed on each
+ * keystroke, so the person registering can see which requirement is still open
+ * instead of discovering them one by one after a failed submit.
+ */
+function RegisterPanel() {
+  const { db, register, registrationChecks, inviteCodeOf } = useStore();
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState<RegistrationInput>(emptyRegistration());
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const checks = registrationChecks(input);
+  const ready = registrationOk(checks);
+  const knownCodes = db.families.map((f) => inviteCodeOf(f.id));
+
+  function set<K extends keyof RegistrationInput>(key: K, value: RegistrationInput[K]) {
+    setInput((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function submit() {
+    setBusy(true);
+    const res = await register(input);
+    setBusy(false);
+    setMessage(res.ok ? `${t(res.message)}${res.inviteCode ? ` · ${t("invite_code")}: ${res.inviteCode}` : ""}` : t(res.message));
+    // A successful registration signs the person in, so the app leaves this
+    // screen by itself; the message only stays for the refused attempts.
+  }
+
+  if (!open) {
+    return (
+      <button className="link-btn" onClick={() => setOpen(true)}>
+        {t("reg_heading")}
+      </button>
+    );
+  }
+
+  return (
+    <div className="register-panel">
+      <div className="seg">
+        <button className={input.mode === "new_family" ? "on" : ""} onClick={() => set("mode", "new_family")}>
+          {t("reg_mode_new")}
+        </button>
+        <button className={input.mode === "join_family" ? "on" : ""} onClick={() => set("mode", "join_family")}>
+          {t("reg_mode_join")}
+        </button>
+      </div>
+
+      <div className="form-grid">
+        {input.mode === "new_family" ? (
+          <Field label={t("reg_family_name")}>
+            <input value={input.familyName} onChange={(e) => set("familyName", e.target.value)} placeholder="Nurmakhanbetov family" />
+          </Field>
+        ) : (
+          <Field label={t("reg_invite")}>
+            <input value={input.inviteCode} onChange={(e) => set("inviteCode", e.target.value)} placeholder={knownCodes[0] ?? "F0000"} />
+          </Field>
+        )}
+        <Field label={t("name")}>
+          <input value={input.fullName} onChange={(e) => set("fullName", e.target.value)} placeholder="Arman Nurmakhanbetov" />
+        </Field>
+        <Field label={t("email")}>
+          <input value={input.email} onChange={(e) => set("email", e.target.value)} placeholder="you@example.kz" />
+        </Field>
+        <Field label={t("cloud_password")}>
+          <input type="password" value={input.password} onChange={(e) => set("password", e.target.value)} />
+        </Field>
+        <Field label={t("reg_password_confirm")}>
+          <input type="password" value={input.confirm} onChange={(e) => set("confirm", e.target.value)} />
+        </Field>
+        {input.mode === "new_family" && (
+          <Field label={t("reg_currency")}>
+            <select value={input.currency} onChange={(e) => set("currency", e.target.value)}>
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+      </div>
+
+      <p className="muted small">{t("reg_checklist")}</p>
+      <ul className="check-list">
+        {checks.map((c) => (
+          <li key={c.key} className={c.ok ? "ok" : "open"}>
+            <span className="tick">{c.ok ? "✓" : "·"}</span>
+            {t(c.message)}
+          </li>
+        ))}
+      </ul>
+
+      <div className="modal-foot">
+        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>{t("cancel")}</Button>
+        <Button size="sm" onClick={() => void submit()} disabled={!ready || busy}>
+          {busy ? t("reg_cloud_creating") : input.mode === "new_family" ? t("reg_submit_new") : t("reg_submit_join")}
+        </Button>
+      </div>
+      {message && <p className="muted small">{message}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ login */
+
+export function Login() {
+  const { db, login, lang, setLang } = useStore();
+  const t = useT();
+  return (
+    <div className="login-wrap">
+      <div className="login-panel">
+        <div className="brand">
+          <span className="brand-mark">₸</span>
+          <div>
+            <h1>{t("appName")}</h1>
+            <p className="muted">{t("tagline")}</p>
+          </div>
+        </div>
+        <div className="lang-row">
+          {(["en", "ru", "kk"] as Lang[]).map((l) => (
+            <button key={l} className={`lang-btn ${lang === l ? "on" : ""}`} onClick={() => setLang(l)}>
+              {languageNames[l]}
+            </button>
+          ))}
+        </div>
+        <p className="hint">{t("selectAccount")}</p>
+        <ul className="account-list">
+          {db.users.map((u) => (
+            <li key={u.id}>
+              <button className="account-btn" onClick={() => login(u.id)}>
+                <span className="avatar">{u.fullName.slice(0, 1)}</span>
+                <span className="account-name">{u.fullName}</span>
+                <Badge tone={u.role === "viewer" ? "warn" : "good"}>{t(`role_${u.role}`)}</Badge>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <RegisterPanel />
+        <p className="muted small">{t("demo_note")}</p>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- dashboard */
+
+export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => void }) {
+  const { db, currency, lang } = useStore();
+  const t = useT();
+  const period = currentPeriod(db);
+  const totals = totalsFor(db, period);
+  const periods = periodList(db);
+  const prev = periods.length > 1 ? periods[periods.length - 2] : periods[0] ?? currentPeriod(db);
+  const prevTotals = totalsFor(db, prev);
+  const byCat = spendingByCategory(db, period).slice(0, 7);
+  const trend = monthlyTrend(db, 6);
+  const maxTrend = Math.max(...trend.map((x) => Math.max(x.income, x.expense)), 1);
+  const maxCat = Math.max(...byCat.map((c) => c.amount), 1);
+
+  return (
+    <div className="grid">
+      <div className="stat-row">
+        <Stat label={t("total_income")} value={formatMoney(totals.income, currency, lang)} tone="good" />
+        <Stat label={t("total_expense")} value={formatMoney(totals.expense, currency, lang)} tone="bad" />
+        <Stat label={t("net_result")} value={formatMoney(totals.net, currency, lang)} tone={totals.net >= 0 ? "good" : "bad"} />
+        <Stat
+          label={t("balance")}
+          value={formatMoney(db.accounts.reduce((s, a) => s + a.balance, 0), currency, lang)}
+          tone="neutral"
+        />
+      </div>
+
+      <div className="two-col">
+        <Card title={`${t("spending_by_category")} · ${period}`}>
+          {byCat.length === 0 && <Empty text={t("no_data")} />}
+          <ul className="bar-list">
+            {byCat.map((row) => (
+              <li key={row.categoryId}>
+                <div className="bar-head">
+                  <span className="dot" style={{ background: row.category?.color }} />
+                  <span className="bar-name">{row.category?.name}</span>
+                  <span className="bar-value">{formatMoney(row.amount, currency, lang)}</span>
+                </div>
+                <div className="track">
+                  <div className="fill" style={{ width: `${(row.amount / maxCat) * 100}%`, background: row.category?.color }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card title={t("trend")}>
+          <ul className="trend">
+            {trend.map((row) => (
+              <li key={row.period}>
+                <div className="trend-bars">
+                  <div className="tbar in" style={{ height: `${(row.income / maxTrend) * 100}%` }} title={t("total_income")} />
+                  <div className="tbar out" style={{ height: `${(row.expense / maxTrend) * 100}%` }} title={t("total_expense")} />
+                </div>
+                <span className="trend-label">{row.period.slice(5)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">
+            {t("lastMonth")}: {formatMoney(prevTotals.expense, currency, lang)} · {t("thisMonth")}: {formatMoney(totals.expense, currency, lang)}
+          </p>
+        </Card>
+      </div>
+
+      <div className="two-col">
+        <Card title={t("accounts")}>
+          <ul className="rows">
+            {db.accounts.map((a) => (
+              <li key={a.id} className="row">
+                <span>{a.name}</span>
+                <span className="muted">{a.type}</span>
+                <strong>{formatMoney(a.balance, currency, lang)}</strong>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card
+          title={t("recent_activity")}
+          actions={<Button size="sm" variant="subtle" onClick={onOpenTransactions}>{t("add_transaction")}</Button>}
+        >
+          <ul className="rows">
+            {[...db.transactions]
+              .sort((a, b) => (a.date < b.date ? 1 : -1))
+              .slice(0, 8)
+              .map((tx) => (
+                <TxRow key={tx.id} tx={tx} />
+              ))}
+          </ul>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone: "good" | "bad" | "neutral" }) {
+  return (
+    <div className={`stat stat-${tone}`}>
+      <span className="stat-label">{label}</span>
+      <span className="stat-value">{value}</span>
+    </div>
+  );
+}
+
+function TxRow({ tx }: { tx: Transaction }) {
+  const { db, currency, lang } = useStore();
+  const t = useT();
+  const category = db.categories.find((c) => c.id === tx.categoryId);
+  const author = db.users.find((u) => u.id === tx.createdBy);
+  const tags = tagIdsFor(db, tx.id).map((id) => db.tags.find((x) => x.id === id)?.label).filter(Boolean);
+  return (
+    <li className="row tx-row">
+      <span className="dot" style={{ background: category?.color }} />
+      <span className="tx-main">
+        <span className="tx-desc">{tx.description}</span>
+        <span className="muted small">
+          {category?.name} · {tx.date} · {t("created_by")}: {author?.fullName}
+        </span>
+        {tags.length > 0 && (
+          <span className="tag-line">
+            {tags.map((tag) => (
+              <Badge key={tag as string}>{tag}</Badge>
+            ))}
+          </span>
+        )}
+      </span>
+      <strong className={tx.type === "income" ? "pos" : "neg"}>
+        {tx.type === "income" ? "+" : "−"}
+        {formatMoney(tx.amount, currency, lang)}
+      </strong>
+    </li>
+  );
+}
+
+/* ------------------------------------------------------------ transactions */
+
+export function Transactions() {
+  const { db, currency, lang, session, can, deleteTransaction, previewImport, commitImport, duplicates, dropDuplicate } = useStore();
+  const t = useT();
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  // Alikhan's filter object: one state, serialisable, restorable, testable.
+  const [filter, setFilter] = useState<FilterState>(EMPTY_FILTER);
+  const starters = useMemo(() => starterPresets(db), [db]);
+  const [presets, setPresets] = useState<FilterPreset[]>(() => loadPresets());
+  const [presetName, setPresetName] = useState("");
+
+  const rows = useMemo(() => applyFilters(db, filter), [db, filter]);
+  const chips = describeFilter(db, filter);
+  const states = budgetStateCounts(db, rows);
+  const plan = useMemo(() => duplicates(), [duplicates]);
+  const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) => setFilter((prev) => ({ ...prev, [key]: value }));
+
+  return (
+    <div className="grid">
+      <Card
+        title={`${t("nav_transactions")} · ${rows.length} / ${db.transactions.length} ${t("count_records")}`}
+        actions={
+          <>
+            {can("importBank") && (
+              <Button size="sm" variant="subtle" onClick={() => setImporting(true)}>
+                {t("import_bank")}
+              </Button>
+            )}
+            {can("addTransaction") ? (
+              <Button size="sm" onClick={() => setCreating(true)}>
+                {t("add_transaction")}
+              </Button>
+            ) : (
+              <Badge tone="warn">{t("you_cannot")}: {t("perm_addTransaction")}</Badge>
+            )}
+          </>
+        }
+      >
+        <div className="filter-bar">
+          <Field label={t("filter_from")}>
+            <input type="date" value={filter.from} onChange={(e) => set("from", e.target.value)} />
+          </Field>
+          <Field label={t("filter_to")}>
+            <input type="date" value={filter.to} onChange={(e) => set("to", e.target.value)} />
+          </Field>
+          <Field label={t("filter_type")}>
+            <select value={filter.type} onChange={(e) => set("type", e.target.value)}>
+              <option value="all">{t("all")}</option>
+              <option value="income">{t("income")}</option>
+              <option value="expense">{t("expense")}</option>
+            </select>
+          </Field>
+          <Field label={t("filter_category")}>
+            <select value={filter.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
+              <option value="all">{t("all")}</option>
+              {db.categories.filter((c) => c.isActive).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("filter_member")}>
+            <select value={filter.memberId} onChange={(e) => set("memberId", e.target.value)}>
+              <option value="all">{t("all")}</option>
+              {db.users.map((u) => (
+                <option key={u.id} value={u.id}>{u.fullName}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("filter_tag")}>
+            <select value={filter.tagId} onChange={(e) => set("tagId", e.target.value)}>
+              <option value="all">{t("all")}</option>
+              {db.tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>{tag.label}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("filter_budget")}>
+            <select value={filter.budgetState} onChange={(e) => set("budgetState", e.target.value)}>
+              <option value="">{t("budget_all")}</option>
+              <option value="over">{t("budget_state_over")}</option>
+              <option value="near">{t("budget_state_near")}</option>
+              <option value="under">{t("budget_state_under")}</option>
+              <option value="no_budget">{t("budget_state_no_budget")}</option>
+            </select>
+          </Field>
+          <Field label={t("filter_min")}>
+            <input type="number" min="0" value={filter.minAmount} onChange={(e) => set("minAmount", e.target.value)} />
+          </Field>
+          <Field label={t("filter_max")}>
+            <input type="number" min="0" value={filter.maxAmount} onChange={(e) => set("maxAmount", e.target.value)} />
+          </Field>
+          <Field label={t("filter_term")}>
+            <input value={filter.term} onChange={(e) => set("term", e.target.value)} placeholder={t("search_placeholder")} />
+          </Field>
+        </div>
+
+        <div className="scope-row">
+          <span className="muted small">{isFiltered(filter) ? t("filter_active") : t("filter_none")}:</span>
+          {chips.length === 0 && <Badge>{t("all")}</Badge>}
+          {chips.map((chip) => (
+            <Badge key={chip} tone="neutral">{chip}</Badge>
+          ))}
+          {isFiltered(filter) && (
+            <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>{t("reset_filters")}</button>
+          )}
+          <span className="muted small">
+            {t("budget_state_over")}: {states.over} · {t("budget_state_near")}: {states.near} · {t("budget_state_under")}: {states.under}
+          </span>
+        </div>
+
+        <div className="scope-row">
+          <span className="muted small">{t("filter_presets")}:</span>
+          {starters.map((p) => (
+            <button key={p.id} className="chip" onClick={() => setFilter({ ...EMPTY_FILTER, ...p.state })}>
+              {p.name}
+            </button>
+          ))}
+          {presets.map((p) => (
+            <span key={p.id} className="preset">
+              <button className="chip" onClick={() => setFilter({ ...EMPTY_FILTER, ...p.state })}>{p.name}</button>
+              <button
+                className="link-btn"
+                title={t("delete")}
+                onClick={() => setPresets(removePreset(p.id))}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          {presets.length === 0 && <span className="muted small">{t("filter_saved_empty")}</span>}
+          <input
+            className="mini"
+            placeholder={t("filter_preset_name")}
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+          />
+          <Button
+            size="sm"
+            variant="subtle"
+            disabled={!presetName.trim() || !isFiltered(filter)}
+            onClick={() => {
+              setPresets(savePreset(presetName, filter));
+              setPresetName("");
+            }}
+          >
+            {t("filter_save")}
+          </Button>
+        </div>
+
+        <ul className="rows">
+          {rows.slice(0, 40).map((tx) => {
+            const category = db.categories.find((c) => c.id === tx.categoryId);
+            return (
+              <li key={tx.id} className="row tx-row">
+                <span className="dot" style={{ background: category?.color }} />
+                <span className="tx-main">
+                  <span className="tx-desc">
+                    {tx.description}
+                    {tx.importKey && <span className="muted small"> · {t("imported")}</span>}
+                  </span>
+                  <span className="muted small">
+                    {category?.name} · {tx.date} · {db.accounts.find((a) => a.id === tx.accountId)?.name} · {db.users.find((u) => u.id === tx.createdBy)?.fullName}
+                    {tx.isRecurring && ` · ${t(`recurrence_${tx.recurrence}`)}`}
+                  </span>
+                </span>
+                <strong className={tx.type === "income" ? "pos" : "neg"}>
+                  {tx.type === "income" ? "+" : "−"}
+                  {formatMoney(tx.amount, currency, lang)}
+                </strong>
+                <span className="row-actions">
+                  {can("addTransaction") && (session?.userId === tx.createdBy || can("deleteTransaction")) && (
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(tx)}>
+                      {t("edit")}
+                    </Button>
+                  )}
+                  {can("deleteTransaction") && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        if (confirm(t("confirm_delete"))) deleteTransaction(tx.id);
+                      }}
+                    >
+                      {t("delete")}
+                    </Button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+          {rows.length === 0 && <Empty text={t("search_noResults")} />}
+        </ul>
+        {rows.length > 40 && <p className="muted small">40 · {rows.length}</p>}
+      </Card>
+
+      <Card title={t("dup_heading")}>
+        {plan.groups.length === 0 ? (
+          <p className="muted">{t("dup_clean")}</p>
+        ) : (
+          <>
+            <p className="muted small">
+              {plan.groups.length} {t("dup_groups")} · {formatMoney(plan.overstatement, currency, lang)} {t("dup_wasted")}
+            </p>
+            <ul className="rows">
+              {plan.groups.map((g) => (
+                <li key={g.key} className="row">
+                  <span className="tx-main">
+                    <span className="tx-desc">{g.rows[0].description}</span>
+                    <span className="muted small">
+                      {g.rows.length} × {formatMoney(g.rows[0].amount, currency, lang)} · {g.key}
+                    </span>
+                  </span>
+                  <Badge tone="warn">{t("dup_keep")}: {g.rows.find((r) => r.id === g.keeperId)?.date}</Badge>
+                  <Button size="sm" variant="danger" onClick={() => g.rows.filter((r) => r.id !== g.keeperId).forEach((r) => dropDuplicate(r.id))}>
+                    {t("dup_fix")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Card>
+
+      {(creating || editing) && (
+        <TransactionForm initial={editing} onClose={() => { setCreating(false); setEditing(null); }} />
+      )}
+      {importing && <ImportModal preview={previewImport} commit={commitImport} onClose={() => setImporting(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Ikmat's import screen. Nothing is written until the preview has been shown:
+ * the format, the row count, the direction of every line, the category the
+ * decision table suggested, and which lines the duplicate detector already
+ * recognises.
+ */
+function ImportModal({
+  preview,
+  commit,
+  onClose,
+}: {
+  preview: (text: string) => ImportPreview | null;
+  commit: (preview: ImportPreview) => { inserted: number; skipped: number; message: string };
+  onClose: () => void;
+}) {
+  const t = useT();
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  const shown = useMemo(() => preview(text), [preview, text]);
+
+  return (
+    <Modal title={t("import_bank")} onClose={onClose}>
+      <div className="scope-row">
+        {SAMPLE_STATEMENTS.map((s) => (
+          <button key={s.id} className={`chip ${text === s.text ? "on" : ""}`} onClick={() => { setText(s.text); setResult(null); }}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <Field label={t("import_paste")}>
+        <textarea className="code-area" rows={6} value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} placeholder="Дата,Описание,Сумма" />
+      </Field>
+
+      {shown && (
+        <>
+          <p className="muted small">
+            {t("import_detected")}: <strong>{formatLabel(shown.format)}</strong> · {t("import_counts")}:{" "}
+            {shown.counts.new} / {shown.counts.duplicate} / {shown.counts.needs_category} / {shown.counts.invalid}
+          </p>
+          {shown.problems.length > 0 && (
+            <p className="field-error">
+              {t("import_problems")}: {shown.problems.slice(0, 6).join(", ")}
+            </p>
+          )}
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t("date")}</th>
+                <th>{t("description")}</th>
+                <th>{t("amount")}</th>
+                <th>{t("category")}</th>
+                <th>{t("account")}</th>
+                <th>{t("tx_type")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.rows.slice(0, 12).map((r) => (
+                <tr key={r.source.line}>
+                  <td>{r.source.line}</td>
+                  <td>{r.source.date}</td>
+                  <td>{r.source.description}</td>
+                  <td>{r.source.amount.toLocaleString()} {r.source.direction === "income" ? "↑" : "↓"}</td>
+                  <td>{r.suggestion.categoryName || <Badge tone="warn">{t("import_status_needs_category")}</Badge>}</td>
+                  <td>{r.suggestion.accountName}</td>
+                  <td>
+                    <Badge tone={r.status === "new" ? "good" : r.status === "duplicate" ? "warn" : "bad"}>
+                      {t(`import_status_${r.status}`)}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {shown.rows.length > 12 && <p className="muted small">12 / {shown.rows.length}</p>}
+          <p className="muted small">{t("import_help")}</p>
+        </>
+      )}
+
+      <div className="modal-foot">
+        <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+        <Button
+          disabled={!shown || shown.counts.new === 0}
+          onClick={() => {
+            if (!shown) return;
+            const res = commit(shown);
+            setResult(`${res.inserted} ${t("import_done")}${res.skipped ? ` · ${res.skipped} ${t("import_status_duplicate")}` : ""}`);
+          }}
+        >
+          {t("import_accept")}
+        </Button>
+      </div>
+      {result && <p className="muted small">{result}</p>}
+    </Modal>
+  );
+}
+
+function TransactionForm({ initial, onClose }: { initial: Transaction | null; onClose: () => void }) {
+  const { db, session, addTransaction, updateTransaction } = useStore();
+  const t = useT();
+  const [type, setType] = useState<TxType>(initial?.type ?? "expense");
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? db.categories.find((c) => c.type === "expense")?.id ?? "");
+  const [accountId, setAccountId] = useState(initial?.accountId ?? db.accounts[0]?.id ?? "");
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
+  const [recurrence, setRecurrence] = useState<Recurrence>(initial?.recurrence ?? "none");
+  const [tagIds, setTagIds] = useState<string[]>(initial ? tagIdsFor(db, initial.id) : []);
+  const [errors, setErrors] = useState<ValidationErrors>({});
+  const [sureItIsNew, setSureItIsNew] = useState(false);
+
+  const visibleCategories = db.categories.filter((c) => c.type === type && c.isActive);
+
+  function submit() {
+    const draft = {
+      familyId: session?.familyId ?? db.families[0].id,
+      categoryId,
+      accountId,
+      createdBy: session?.userId ?? db.users[0].id,
+      type,
+      amount: Number(amount),
+      description: description.trim() || t(type),
+      date,
+      recurrence,
+      isRecurring: recurrence !== "none",
+    };
+    const res = initial
+      ? updateTransaction(initial.id, draft, tagIds)
+      : addTransaction(draft, tagIds, sureItIsNew);
+    if (Object.keys(res).length) {
+      setErrors(res);
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <Modal title={initial ? t("edit_transaction") : t("add_transaction")} onClose={onClose}>
+      <div className="form-grid">
+        <Field label={t("tx_type")}>
+          <div className="seg">
+            <button className={type === "expense" ? "on" : ""} onClick={() => { setType("expense"); setCategoryId(db.categories.find((c) => c.type === "expense")?.id ?? ""); }}>
+              {t("expense")}
+            </button>
+            <button className={type === "income" ? "on" : ""} onClick={() => { setType("income"); setCategoryId(db.categories.find((c) => c.type === "income")?.id ?? ""); }}>
+              {t("income")}
+            </button>
+          </div>
+        </Field>
+        <Field label={t("amount")} error={errors.amount ? t(errors.amount) : undefined}>
+          <input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+        </Field>
+        <Field label={t("category")} error={errors.categoryId ? t(errors.categoryId) : undefined}>
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            {visibleCategories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("account")}>
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            {db.accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("date")}>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label={t("recurring")}>
+          <select value={recurrence} onChange={(e) => setRecurrence(e.target.value as Recurrence)}>
+            {(["none", "weekly", "monthly", "yearly"] as Recurrence[]).map((r) => (
+              <option key={r} value={r}>{t(`recurrence_${r}`)}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("description")}>
+          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("description")} />
+        </Field>
+        <Field label={t("tags")}>
+          <div className="chip-row">
+            {db.tags.map((tag) => (
+              <button
+                key={tag.id}
+                className={`chip ${tagIds.includes(tag.id) ? "on" : ""}`}
+                onClick={() => setTagIds((prev) => (prev.includes(tag.id) ? prev.filter((x) => x !== tag.id) : [...prev, tag.id]))}
+              >
+                {tag.label}
+              </button>
+            ))}
+          </div>
+        </Field>
+      </div>
+      {errors.duplicate && (
+        <label className="confirm-dup">
+          <input
+            type="checkbox"
+            checked={sureItIsNew}
+            onChange={(e) => { setSureItIsNew(e.target.checked); setErrors({}); }}
+          />
+          <span>{t("validation_duplicate_suspect")}</span>
+        </label>
+      )}
+      <div className="modal-foot">
+        <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+        <Button onClick={submit}>{t("save")}</Button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ budgets */
+
+function budgetRowState(r: { limit: number; used: number }): BudgetState {
+  if (r.limit <= 0) return "no_budget";
+  const ratio = r.used / r.limit;
+  if (ratio > 1) return "over";
+  if (ratio >= NEAR_LIMIT) return "near";
+  return "under";
+}
+
+const BUDGET_STATES: BudgetState[] = ["over", "near", "under", "no_budget"];
+
+export function Budgets() {
+  const { db, currency, lang, can, setBudget } = useStore();
+  const t = useT();
+  const [period, setPeriod] = useState(currentPeriod(db));
+  const [state, setState] = useState("");
+  const [query, setQuery] = useState("");
+
+  const all = useMemo(() => budgetRows(db, period), [db, period]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return all
+      .filter((r) => (state === "" ? true : budgetRowState(r) === state))
+      .filter((r) => (q ? r.category.name.toLowerCase().includes(q) : true));
+  }, [all, state, query]);
+
+  const totalLimit = all.reduce((s, r) => s + r.limit, 0);
+  const totalUsed = all.reduce((s, r) => s + r.used, 0);
+  const stateCounts = useMemo(() => {
+    const counts: Record<BudgetState, number> = { over: 0, near: 0, under: 0, no_budget: 0 };
+    for (const r of all) counts[budgetRowState(r)]++;
+    return counts;
+  }, [all]);
+
+  return (
+    <Card
+      title={t("nav_budgets")}
+      actions={
+        <select className="mini" value={period} onChange={(e) => setPeriod(e.target.value)}>
+          {periodList(db).map((p) => (
+            <option key={p} value={p}>{p}</option>
+          ))}
+        </select>
+      }
+    >
+      <div className="stat-row">
+        <Stat label={t("budget_limit")} value={formatMoney(totalLimit, currency, lang)} tone="neutral" />
+        <Stat label={t("spent")} value={formatMoney(totalUsed, currency, lang)} tone="bad" />
+        <Stat label={t("remaining")} value={formatMoney(totalLimit - totalUsed, currency, lang)} tone={totalLimit - totalUsed >= 0 ? "good" : "bad"} />
+      </div>
+      <div className="filter-bar">
+        <Field label={t("budget_search")}>
+          <input
+            type="search"
+            className="grow"
+            value={query}
+            placeholder={t("budget_search")}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </Field>
+        <Field label={t("filter_budget")}>
+          <select value={state} onChange={(e) => setState(e.target.value)}>
+            <option value="">{t("budget_all")}</option>
+            {BUDGET_STATES.map((s) => (
+              <option key={s} value={s}>
+                {t(`budget_state_${s}`)} ({stateCounts[s]})
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="chip-row">
+          {BUDGET_STATES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`chip ${state === s ? "on" : ""}`}
+              onClick={() => setState(state === s ? "" : s)}
+            >
+              {t(`budget_state_${s}`)} <b>{stateCounts[s]}</b>
+            </button>
+          ))}
+        </div>
+      </div>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>{t("category")}</th>
+            <th>{t("spent")}</th>
+            <th>{t("budget_limit")}</th>
+            <th>{t("usage")}</th>
+            <th>{t("remaining")}</th>
+            <th>{t("filter_budget")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr key={r.category.id}>
+              <td>
+                <span className="dot" style={{ background: r.category.color }} /> {r.category.name}
+              </td>
+              <td>{formatMoney(r.used, currency, lang)}</td>
+              <td>
+                {can("manageBudgets") ? (
+                  <input
+                    className="inline-num"
+                    type="number"
+                    min="0"
+                    value={r.limit || ""}
+                    placeholder={t("set_limit")}
+                    onChange={(e) => setBudget(r.category.id, period, Number(e.target.value))}
+                  />
+                ) : (
+                  r.limit ? formatMoney(r.limit, currency, lang) : <span className="muted">{t("no_budget_set")}</span>
+                )}
+              </td>
+              <td>
+                <div className="track slim">
+                  <div className={`fill ${r.over ? "over" : ""}`} style={{ width: `${Math.min(r.ratio * 100, 100)}%`, background: r.category.color }} />
+                </div>
+              </td>
+              <td>
+                {r.over ? <Badge tone="bad">{t("over_budget")}</Badge> : r.limit > 0 ? formatMoney(r.remaining, currency, lang) : <span className="muted">{t("no_budget_set")}</span>}
+              </td>
+              <td>
+                <Badge tone={budgetRowState(r) === "over" ? "bad" : budgetRowState(r) === "near" ? "warn" : budgetRowState(r) === "under" ? "good" : "neutral"}>
+                  {t(`budget_state_${budgetRowState(r)}`)}
+                </Badge>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {shown.length === 0 && <p className="muted">{t("filter_nothing")}</p>}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ reports */
+
+export function Reports() {
+  const { db, currency, lang, can } = useStore();
+  const t = useT();
+  const [filter, setFilter] = useState<FilterState>({
+    ...EMPTY_FILTER,
+    from: `${periodList(db)[0] ?? "2026-06"}-01`,
+    to: `${currentPeriod(db)}-28`,
+  });
+  const { from, to } = filter;
+
+  // The report range runs through the same engine as the transaction list, so a
+  // number on this screen and the rows behind it cannot disagree.
+  const rows = useMemo(() => applyFilters(db, filter), [db, filter]);
+  const expense = rows.filter((r) => r.type === "expense").reduce((s, r) => s + r.amount, 0);
+  const income = rows.filter((r) => r.type === "income").reduce((s, r) => s + r.amount, 0);
+  const days = Math.max(1, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000));
+  const byCat = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of rows.filter((x) => x.type === "expense")) map.set(r.categoryId, (map.get(r.categoryId) ?? 0) + r.amount);
+    return Array.from(map.entries()).map(([id, amount]) => ({ name: db.categories.find((c) => c.id === id)?.name ?? id, amount })).sort((a, b) => b.amount - a.amount);
+  }, [rows, db.categories]);
+
+  function download() {
+    const blob = new Blob([toCsv(rows, db)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `family-budget-${from}_${to}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const set = (patch: Partial<FilterState>) => setFilter((prev) => ({ ...prev, ...patch }));
+
+  return (
+    <Card title={t("reports_title")}>
+      <div className="filter-bar">
+        <Field label={t("filter_from")}>
+          <input type="date" value={from} onChange={(e) => set({ from: e.target.value })} />
+        </Field>
+        <Field label={t("filter_to")}>
+          <input type="date" value={to} onChange={(e) => set({ to: e.target.value })} />
+        </Field>
+        <Field label={t("filter_type")}>
+          <select value={filter.type} onChange={(e) => set({ type: e.target.value })}>
+            <option value="all">{t("all")}</option>
+            <option value="income">{t("income")}</option>
+            <option value="expense">{t("expense")}</option>
+          </select>
+        </Field>
+        <Field label={t("filter_category")}>
+          <select value={filter.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+            <option value="all">{t("all")}</option>
+            {db.categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("filter_member")}>
+          <select value={filter.memberId} onChange={(e) => set({ memberId: e.target.value })}>
+            <option value="all">{t("all")}</option>
+            {db.users.map((u) => (
+              <option key={u.id} value={u.id}>{u.fullName}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("filter_budget")}>
+          <select value={filter.budgetState} onChange={(e) => set({ budgetState: e.target.value })}>
+            <option value="">{t("budget_all")}</option>
+            {(["over", "near", "under", "no_budget"] as BudgetState[]).map((s) => (
+              <option key={s} value={s}>{t(`budget_state_${s}`)}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("filter_term")}>
+          <input type="search" value={filter.term} onChange={(e) => set({ term: e.target.value })} />
+        </Field>
+      </div>
+      <div className="stat-row">
+        <Stat label={t("total_income")} value={formatMoney(income, currency, lang)} tone="good" />
+        <Stat label={t("total_expense")} value={formatMoney(expense, currency, lang)} tone="bad" />
+        <Stat label={t("net_result")} value={formatMoney(income - expense, currency, lang)} tone={income - expense >= 0 ? "good" : "bad"} />
+        <Stat label={t("avg_daily")} value={formatMoney(expense / days, currency, lang)} tone="neutral" />
+        <Stat label={t("top_category")} value={byCat[0]?.name ?? "—"} tone="neutral" />
+      </div>
+      <ul className="bar-list">
+        {byCat.map((c) => (
+          <li key={c.name}>
+            <div className="bar-head">
+              <span className="bar-name">{c.name}</span>
+              <span className="bar-value">{formatMoney(c.amount, currency, lang)}</span>
+            </div>
+            <div className="track">
+              <div className="fill" style={{ width: `${(c.amount / Math.max(byCat[0]?.amount ?? 1, 1)) * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="modal-foot">
+        <span className="muted small">{rows.length} {t("count_records")}</span>
+        {can("exportData") ? (
+          <Button variant="subtle" onClick={download}>{t("export_csv")}</Button>
+        ) : (
+          <Badge tone="warn">{t("denied")}: {t("perm_exportData")}</Badge>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/* -------------------------------------------------------------------- admin */
+
+export function Admin() {
+  const { db, session, currency, lang, can, addMember, setMemberRole, deleteMember, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addTag, deleteTag, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, cloudEmail, inviteCodeOf } = useStore();
+  const t = useT();
+  const [member, setMember] = useState({ fullName: "", email: "", role: "member" as Role });
+  const [cat, setCat] = useState({ name: "", type: "expense" as TxType });
+  const [acc, setAcc] = useState({ name: "", type: "cash" as Account["type"], balance: 0 });
+  const [tagLabel, setTagLabel] = useState("");
+  const [errors, setErrors] = useState<ValidationErrors>({});
+  const [cloud, setCloud] = useState({ email: "", password: "" });
+
+  const MATRIX_PERMISSIONS: PermissionKey[] = Object.keys(PERMISSIONS) as PermissionKey[];
+  const ROLES_LIST: Role[] = ROLES;
+
+  function report(res: ValidationErrors) {
+    setErrors(res);
+  }
+
+  return (
+    <div className="grid">
+      <Card
+        title={t("data_source")}
+        actions={
+          cloudEmail ? (
+            <Button size="sm" variant="subtle" onClick={() => void disconnectCloud()}>
+              {t("sign_out_cloud")}
+            </Button>
+          ) : (
+            <Button size="sm" variant="subtle" onClick={() => void connectRemote()} disabled={sync === "syncing"}>
+              {t("connect_supabase")}
+            </Button>
+          )
+        }
+      >
+        <div className="stat-row">
+          <Stat label={t("data_source")} value={t(`source_${sync}`)} tone={sync === "live" ? "good" : sync === "error" ? "bad" : "neutral"} />
+          <Stat label={t("count_records")} value={String(db.transactions.length)} tone="neutral" />
+          <Stat label={t("admin_categories")} value={String(db.categories.length)} tone="neutral" />
+          <Stat label={t("admin_members")} value={String(db.users.length)} tone="neutral" />
+        </div>
+        {cloudEmail ? (
+          <p className="muted small" style={{ marginTop: 10 }}>
+            {t("cloud_signed_in")}: <strong>{cloudEmail}</strong>
+          </p>
+        ) : (
+          <div className="inline-form" style={{ marginTop: 10 }}>
+            <input
+              placeholder={t("cloud_email")}
+              value={cloud.email}
+              onChange={(e) => setCloud({ ...cloud, email: e.target.value })}
+            />
+            <input
+              type="password"
+              placeholder={t("cloud_password")}
+              value={cloud.password}
+              onChange={(e) => setCloud({ ...cloud, password: e.target.value })}
+            />
+            <Button size="sm" onClick={() => void signInAndConnect(cloud.email, cloud.password)} disabled={sync === "syncing"}>
+              {t("sign_in_cloud")}
+            </Button>
+          </div>
+        )}
+        {!cloudEmail && (
+          <>
+            <p className="muted small" style={{ marginTop: 10 }}>{t("cloud_quick_fill")}</p>
+            <div className="stat-row">
+              {db.users.map((u) => (
+                <Button key={u.id} size="sm" variant="subtle" onClick={() => setCloud({ ...cloud, email: u.email })}>
+                  {u.fullName.split(" ")[0]} · {t(`role_${u.role}`)}
+                </Button>
+              ))}
+            </div>
+          </>
+        )}
+        <p className="muted small" style={{ marginTop: 10 }}>
+          {t("technical_note")}: {syncMessage}
+        </p>
+        <p className="muted small">{t("cloud_anon_hint")}</p>
+      </Card>
+
+      <Card title={t("access_rights")}>
+        <table className="table matrix">
+          <thead>
+            <tr>
+              <th>{t("role")}</th>
+              {MATRIX_PERMISSIONS.map((p) => (
+                <th key={p}>{t(`perm_${p}`)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ROLES_LIST.map((r) => (
+              <tr key={r}>
+                <td>{t(`role_${r}`)}</td>
+                {MATRIX_PERMISSIONS.map((p) => (
+                  <td key={p}>{canRole(r, p) ? <Badge tone="good">{t("yes")}</Badge> : <Badge tone="bad">{t("no")}</Badge>}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted small">
+          {t("access_rights_note")}: {ROLES_LIST.map((r) => `${t(`role_${r}`)} = ${permissionsOf(r).length}`).join(" · ")}
+        </p>
+      </Card>
+
+      <Card title={t("admin_members")}>
+        <div className="invite-box">
+          <div>
+            <span className="muted small">{t("invite_hint")}</span>
+            <div className="invite-code">{session ? inviteCodeOf(session.familyId) : "—"}</div>
+          </div>
+          <Button
+            size="sm"
+            variant="subtle"
+            onClick={() => {
+              const code = session ? inviteCodeOf(session.familyId) : "";
+              if (code) void navigator.clipboard?.writeText(code);
+            }}
+          >
+            {t("copy")}
+          </Button>
+        </div>
+        <ul className="rows">
+          {db.users.map((u) => (
+            <li key={u.id} className="row">
+              <span className="avatar sm">{u.fullName.slice(0, 1)}</span>
+              <span className="tx-main">
+                <span className="tx-desc">{u.fullName}</span>
+                <span className="muted small">{u.email}</span>
+              </span>
+              {can("manageMembers") ? (
+                <select className="mini" value={u.role} onChange={(e) => setMemberRole(u.id, e.target.value as Role)}>
+                  {(["owner", "admin", "member", "viewer"] as Role[]).map((r) => (
+                    <option key={r} value={r}>{t(`role_${r}`)}</option>
+                  ))}
+                </select>
+              ) : (
+                <Badge>{t(`role_${u.role}`)}</Badge>
+              )}
+              {can("manageMembers") && (
+                <Button size="sm" variant="danger" onClick={() => deleteMember(u.id)}>{t("delete")}</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {can("manageMembers") && (
+          <div className="inline-form">
+            <input placeholder={t("name")} value={member.fullName} onChange={(e) => setMember({ ...member, fullName: e.target.value })} />
+            <input placeholder={t("email")} value={member.email} onChange={(e) => setMember({ ...member, email: e.target.value })} />
+            <select value={member.role} onChange={(e) => setMember({ ...member, role: e.target.value as Role })}>
+              {(["admin", "member", "viewer"] as Role[]).map((r) => (
+                <option key={r} value={r}>{t(`role_${r}`)}</option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              onClick={() =>
+                report(addMember({ ...member, familyId: session?.familyId ?? db.families[0].id, createdAt: new Date().toISOString().slice(0, 10) }))
+              }
+            >
+              {t("add_member")}
+            </Button>
+          </div>
+        )}
+        {errors.email && <p className="field-error">{t(errors.email)}</p>}
+      </Card>
+
+      <Card title={t("admin_categories")}>
+        <ul className="rows">
+          {db.categories.map((c) => {
+            const used = db.transactions.some((tx) => tx.categoryId === c.id);
+            return (
+              <li key={c.id} className="row">
+                <span className="dot" style={{ background: c.color }} />
+                <span className="tx-main">
+                  <span className="tx-desc">{c.name}</span>
+                  <span className="muted small">{c.type} · {formatMoney(db.transactions.filter((tx) => tx.categoryId === c.id).reduce((s, tx) => s + tx.amount, 0), currency, lang)}</span>
+                </span>
+                <button className="link-btn" onClick={() => can("manageCategories") && updateCategory(c.id, { isActive: !c.isActive })}>
+                  {c.isActive ? t("active") : t("inactive")}
+                </button>
+                {can("manageCategories") && (
+                  <Button size="sm" variant="danger" onClick={() => deleteCategory(c.id)} disabled={used}>
+                    {t("delete")}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {can("manageCategories") && (
+          <div className="inline-form">
+            <input placeholder={t("name")} value={cat.name} onChange={(e) => setCat({ ...cat, name: e.target.value })} />
+            <select value={cat.type} onChange={(e) => setCat({ ...cat, type: e.target.value as TxType })}>
+              <option value="expense">{t("expense")}</option>
+              <option value="income">{t("income")}</option>
+            </select>
+            <Button size="sm" onClick={() => report(addCategory({ ...cat, familyId: session?.familyId ?? db.families[0].id, color: "#475569", icon: "tag", isActive: true }))}>
+              {t("add_category")}
+            </Button>
+          </div>
+        )}
+        {errors.name && <p className="field-error">{t(errors.name)}</p>}
+      </Card>
+
+      <div className="two-col">
+        <Card title={t("admin_accounts")}>
+          <ul className="rows">
+            {db.accounts.map((a) => (
+              <li key={a.id} className="row">
+                <span className="tx-main">
+                  <span className="tx-desc">{a.name}</span>
+                  <span className="muted small">{a.type}</span>
+                </span>
+                <strong>{formatMoney(a.balance, currency, lang)}</strong>
+                {can("manageCategories") && <Button size="sm" variant="danger" onClick={() => deleteAccount(a.id)}>{t("delete")}</Button>}
+              </li>
+            ))}
+          </ul>
+          {can("manageCategories") && (
+            <div className="inline-form">
+              <input placeholder={t("name")} value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} />
+              <select value={acc.type} onChange={(e) => setAcc({ ...acc, type: e.target.value as Account["type"] })}>
+                {(["cash", "card", "bank", "mobile"] as Account["type"][]).map((x) => (
+                  <option key={x} value={x}>{x}</option>
+                ))}
+              </select>
+              <Button size="sm" onClick={() => report(addAccount({ ...acc, familyId: session?.familyId ?? db.families[0].id }))}>{t("add_account")}</Button>
+            </div>
+          )}
+        </Card>
+
+        <Card title={t("admin_tags")}>
+          <ul className="rows">
+            {db.tags.map((tag) => (
+              <li key={tag.id} className="row">
+                <span className="tx-desc">{tag.label}</span>
+                <span className="muted small">{db.transactionTags.filter((l) => l.tagId === tag.id).length}</span>
+                <Button size="sm" variant="danger" onClick={() => deleteTag(tag.id)}>{t("delete")}</Button>
+              </li>
+            ))}
+          </ul>
+          <div className="inline-form">
+            <input placeholder={t("add_tag")} value={tagLabel} onChange={(e) => setTagLabel(e.target.value)} />
+            <Button size="sm" onClick={() => { report(addTag(tagLabel)); setTagLabel(""); }}>{t("add_tag")}</Button>
+          </div>
+          <Button variant="ghost" size="sm" onClick={resetDemoData}>{t("reset_demo")}</Button>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ search */
+
+const SEARCH_SCOPE_LABEL: Record<string, string> = {
+  transaction: "search_transactions",
+  category: "search_categories",
+  member: "search_members",
+  tag: "search_tags",
+};
+
+
+export function SearchOverlay({ term, onClose }: { term: string; onClose: () => void }) {
+  const { db, currency, lang, session } = useStore();
+  const t = useT();
+  const [scopes, setScopes] = useState<string[]>(["transaction", "category", "member", "tag"]);
+  const hits = useMemo(() => search(db, term, scopes, currency, lang), [db, term, scopes, currency, lang]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  if (!term.trim() || !session) return null;
+
+  const groups: Record<string, SearchHit[]> = {};
+  for (const h of hits) (groups[h.kind] ??= []).push(h);
+
+  return (
+    <div className="search-panel">
+      <div className="scope-row">
+        {(["transaction", "category", "member", "tag"] as const).map((s) => (
+          <button
+            key={s}
+            className={`chip ${scopes.includes(s) ? "on" : ""}`}
+            onClick={() => setScopes((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))}
+          >
+            {t(SEARCH_SCOPE_LABEL[s])}
+          </button>
+        ))}
+        <span className="muted small">{hits.length} {t("search_results")}</span>
+        <button className="link-btn" onClick={onClose}>{t("cancel")}</button>
+      </div>
+      {hits.length === 0 && <Empty text={t("search_noResults")} />}
+      {Object.entries(groups).map(([kind, list]) => (
+        <div key={kind} className="hit-group">
+          <h4>{t(SEARCH_SCOPE_LABEL[kind] ?? "search_results")}</h4>
+          <ul className="rows">
+            {list.slice(0, 8).map((h) => (
+              <li key={`${kind}-${h.id}`} className="row">
+                <span className="tx-main">
+                  <span className="tx-desc">{h.title}</span>
+                  <span className="muted small">{h.subtitle}</span>
+                </span>
+                {h.amount !== undefined && (
+                  <strong className={h.amount >= 0 ? "pos" : "neg"}>
+                    {h.amount >= 0 ? "+" : "−"}
+                    {formatMoney(Math.abs(h.amount), currency, lang)}
+                  </strong>
+                )}
+                {h.date && <span className="muted small">{h.date}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
