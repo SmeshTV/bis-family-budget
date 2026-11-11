@@ -1,0 +1,24 @@
+# Netlify configuration for the Family Budget Tracker (Team 4, INFT3107).
+# The app is a static React bundle: Netlify only has to serve ./dist.
+# Nothing is computed on the server, so the demo cannot break because of a build.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single page application: any path returns index.html so a refresh on a deep
+# link never produces a 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "same-origin"

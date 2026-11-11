@@ -1,0 +1,38 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# esbuild output for the test runner and the SQL exporter, plus the local
+# Netlify credentials directory. None of it belongs in the repository.
+.build
+.netlify
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Coursework binaries and the packed single-file demo: both are produced from
+# the sources in this repository and are handed in through Teams, so they stay
+# out of the tree Netlify builds from.
+docs/*.docx
+docs/*.pptx
+docs/defence/
+docs/img/
+FamilyBudgetTracker_offline_demo.html

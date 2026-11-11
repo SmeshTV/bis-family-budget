@@ -1,0 +1,31 @@
+{
+  "name": "bis-family-budget",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "esbuild tests/index.ts --bundle --format=esm --platform=node --outfile=.build/tests.mjs --log-level=warning && node .build/tests.mjs",
+    "test:live": "esbuild tests/index.ts --bundle --format=esm --platform=node --outfile=.build/tests.mjs --log-level=warning && node .build/tests.mjs live",
+    "export:sql": "esbuild scripts/seed-bundle.ts --bundle --format=esm --platform=node --outfile=.build/seed.mjs --log-level=warning && node scripts/export-sql.mjs",
+    "docs:stats": "esbuild scripts/stats.ts --bundle --format=esm --platform=node --outfile=.build/stats.mjs --log-level=warning && node .build/stats.mjs",
+    "docs:fixtures": "esbuild scripts/export-fixtures.ts --bundle --format=esm --platform=node --outfile=.build/fixtures.mjs --log-level=warning && node .build/fixtures.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "esbuild": "^0.28.2",
+    "oxlint": "^1.89.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.5"
+  }
+}
