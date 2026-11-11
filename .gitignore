@@ -36,3 +36,6 @@ docs/*.pptx
 docs/defence/
 docs/img/
 FamilyBudgetTracker_offline_demo.html
+
+# Supabase CLI scratch: a version marker, not project data.
+supabase/.temp/
