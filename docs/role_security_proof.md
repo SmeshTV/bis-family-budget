@@ -6,16 +6,17 @@ Team 4 · Family Budget Tracker · INFT3107 · Abilda Azamat (24B031594)
 ## 1. Two commands, run in front of the lecturer / Две команды, запускать при преподавателе
 
 ```bash
-cd C:\Users\Arman\Documents\Qoder\2026-11-05\0d4aff29\bis-family-budget
+cd C:\Users\Arman\Documents\KBTU\INFT3107\family-budget-tracker
 npm test
 ```
 
 Строка успеха / expected last lines:
 
 ```
-88 passed, 0 failed
-suites: role matrix, interface rules, policies in sql, checklist, duplicates, bank import, registration, role layer security (live postgres)
-cases registered: 88
+78 passed, 0 failed
+suites: role matrix, interface rules, policies in sql, checklist, duplicates, bank import, registration
+cases registered: 78
+live postgres suite skipped: run npm run test:live to include it
 ```
 
 `npm test` без `RUN_LIVE` даёт 78 passed и печать `live postgres suite skipped` — это офлайн-часть.
@@ -79,10 +80,9 @@ JWT-токена, поэтому анонимный клиент не матчи
 9. `email_is_taken()` не отдаёт аноиму строку;
 10. `family_by_invite_code()` возвращает идентификатор или null, а не объект семьи.
 
-Проверки 8–10 печатают `note: … is not in this project yet (PGRST202)`: живой Supabase-проект
-пока запускает предыдущую версию схемы, поэтому новых функций там ещё нет — аноним до них не
-дотянется в любом случае, но чтобы кейсы стали полноценными, нужно один раз вставить
-`supabase/schema.sql` в Supabase → SQL editor → Run.
+Проверки 8–10 работают полностью: 12 ноября `supabase/schema.sql` был выполнен в Supabase →
+SQL editor → Run, поэтому `import_movements()`, `email_is_taken()` и `family_by_invite_code()`
+есть в живой базе, и анонимный вызов каждого из них даёт отказ, а не «функция отсутствует».
 
 ## 4. What to show on the running site / Что показать на работающем сайте
 

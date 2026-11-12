@@ -44,7 +44,8 @@ create unique index if not exists families_invite_code_unique
   on families(invite_code) where invite_code is not null;
 
 -- -------------------------------------------------------------------- users
--- role is the application authorisation column read by the RLS policies.create table if not exists users (
+-- role is the application authorisation column read by the RLS policies.
+create table if not exists users (
   id          uuid primary key default gen_random_uuid(),
   family_id   uuid not null references families(id) on delete cascade,
   full_name   text not null check (char_length(trim(full_name)) >= 2),
@@ -290,17 +291,21 @@ language sql stable security definer set search_path = public as $$
   )
 $$;
 
+drop policy if exists "family members read their own family" on families;
 create policy "family members read their own family"
   on families for select using (id = current_family_id());
 
+drop policy if exists "same family reads members" on users;
 create policy "same family reads members"
   on users for select using (family_id = current_family_id());
 
+drop policy if exists "same family reads preferences" on user_preferences;
 create policy "same family reads preferences"
   on user_preferences for select using (
     user_id = auth.uid() or is_family_member(user_id)
   );
 
+drop policy if exists "owner and admin manage preferences" on user_preferences;
 create policy "owner and admin manage preferences"
   on user_preferences for update
   using (
@@ -308,66 +313,80 @@ create policy "owner and admin manage preferences"
   )
   with check (is_family_member(user_id));
 
+drop policy if exists "same family reads categories" on categories;
 create policy "same family reads categories"
   on categories for select using (family_id = current_family_id());
 
+drop policy if exists "owner and admin write categories" on categories;
 create policy "owner and admin write categories"
   on categories for all
   using (family_id = current_family_id()
      and current_member_role() in ('owner','admin'))
   with check (family_id = current_family_id());
 
+drop policy if exists "same family reads accounts" on accounts;
 create policy "same family reads accounts"
   on accounts for select using (family_id = current_family_id());
 
+drop policy if exists "owner and admin write accounts" on accounts;
 create policy "owner and admin write accounts"
   on accounts for all
   using (family_id = current_family_id()
      and current_member_role() in ('owner','admin'))
   with check (family_id = current_family_id());
 
+drop policy if exists "same family reads transactions" on transactions;
 create policy "same family reads transactions"
   on transactions for select using (family_id = current_family_id());
 
+drop policy if exists "member and up records transactions" on transactions;
 create policy "member and up records transactions"
   on transactions for insert
   with check (family_id = current_family_id()
      and current_member_role() in ('owner','admin','member'));
 
+drop policy if exists "author or admin edits a transaction" on transactions;
 create policy "author or admin edits a transaction"
   on transactions for update
   using (family_id = current_family_id()
      and (current_member_role() in ('owner','admin') or created_by = auth.uid()));
 
+drop policy if exists "admin deletes a transaction" on transactions;
 create policy "admin deletes a transaction"
   on transactions for delete
   using (family_id = current_family_id()
      and current_member_role() in ('owner','admin'));
 
+drop policy if exists "same family reads budgets" on budgets;
 create policy "same family reads budgets"
   on budgets for select using (family_id = current_family_id());
 
+drop policy if exists "owner and admin write budgets" on budgets;
 create policy "owner and admin write budgets"
   on budgets for all
   using (family_id = current_family_id()
      and current_member_role() in ('owner','admin'))
   with check (family_id = current_family_id());
 
+drop policy if exists "same family reads tags" on tags;
 create policy "same family reads tags"
   on tags for select using (family_id = current_family_id());
 
+drop policy if exists "member and up write tags" on tags;
 create policy "member and up write tags"
   on tags for all
   using (family_id = current_family_id()
      and current_member_role() in ('owner','admin','member'))
   with check (family_id = current_family_id());
 
+drop policy if exists "same family reads the bridge" on transaction_tags;
 create policy "same family reads the bridge"
   on transaction_tags for select using (
     transaction_id in (select id from transactions
                         where family_id = current_family_id())
   );
 
+drop policy if exists "member and up write the bridge" on transaction_tags;
 create policy "member and up write the bridge"
   on transaction_tags for all
   using (current_member_role() in ('owner','admin','member'))
