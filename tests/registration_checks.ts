@@ -19,10 +19,15 @@ import {
   emailTaken,
   emptyRegistration,
   familyForInvite,
+  householdByCode,
+  householdsFromDb,
   inviteCodeFor,
+  mergeHouseholds,
   normaliseInviteCode,
   registrationFailure,
   registrationOk,
+  withNewHousehold,
+  withRememberedHouseholds,
   type RegistrationInput,
 } from "../src/register";
 
@@ -172,3 +177,45 @@ test("registration", "a movement written by hand keeps working with the new colu
   const row = movement({ id: "reg_manual" });
   assertEqual(row.importKey ?? null, null, "a hand written movement has no import key");
 });
+
+/* ------------------------------------------- households this device remembers */
+
+test("registration", "registering a second household keeps the first one", () => {
+  const before = db.families.length;
+  const created = withNewHousehold(db, input({ familyName: "Nurmakhanbetov family" }), "ru");
+  assertEqual(created.db.families.length, before + 1, "the new family is added, not swapped in");
+  assert(
+    created.db.families.some((f) => f.id === db.families[0].id),
+    "the household that was already open disappeared from the local database",
+  );
+  assertEqual(created.db.transactions.length, db.transactions.length, "the first family movements must be untouched");
+  assertEqual(created.db.categories.length, db.categories.length + 10, "the new household gets its own default categories");
+});
+
+test("registration", "a remembered household still answers an invite code", () => {
+  const remembered = householdsFromDb(db);
+  const code = remembered[0].inviteCode;
+  // The state a cloud sign-in leaves behind: only the current family is loaded.
+  const narrowed = { ...db, families: db.families.slice(0, 0), users: db.users.slice(0, 0) };
+  assertEqual(failing(input({ mode: "join_family", familyName: "", inviteCode: code }), narrowed)[0], "invite_exists", "an unknown family is refused");
+  const withMemory = withRememberedHouseholds(narrowed, remembered);
+  assert(registrationOk(checkRegistration(input({ mode: "join_family", familyName: "", inviteCode: code }), withMemory)), "the typed code should resolve through the remembered list");
+});
+
+test("registration", "a code is found without searching a list", () => {
+  const remembered = householdsFromDb(db);
+  const code = remembered[0].inviteCode;
+  assertEqual(householdByCode(remembered, code.toLowerCase())?.familyId, remembered[0].familyId, "small letters must still find the family");
+  assertEqual(householdByCode(remembered, ` ${code} `)?.familyId, remembered[0].familyId, "spaces around the code are trimmed");
+  assertEqual(householdByCode(remembered, "FZZZZ"), undefined, "a code nobody issued answers nothing");
+});
+
+test("registration", "one household is remembered once, newest first", () => {
+  const remembered = householdsFromDb(db);
+  const renamed = remembered.map((h) => ({ ...h, name: `${h.name} renamed`, lastSeen: "2027-01-01" }));
+  const merged = mergeHouseholds(remembered, renamed);
+  assertEqual(merged.length, remembered.length, "the same household must be replaced, not appended");
+  assertEqual(merged[0].lastSeen, "2027-01-01", "the most recently seen household comes first");
+  assertEqual(merged[0].name, `${remembered[0].name} renamed`, "the fresh name wins");
+});
+

@@ -13,7 +13,7 @@
  * registers is the only owner of the family they create, and a family is never
  * allowed to end up with no owner or two of them.
  */
-import type { DB, Family, Role, User } from "./types";
+import type { DB, Family, Lang, Role, User } from "./types";
 import { ROLES, uid } from "./types";
 import { shortHash } from "./dedupe";
 import { seedAccounts, seedCategories, seedTags } from "./seed";
@@ -185,6 +185,94 @@ export function buildJoiningMember(input: RegistrationInput, family: Family, now
 
 export const ROLE_OPTIONS = ROLES;
 
+/* ------------------------------------------------ households this device knows */
+
+export interface KnownMember {
+  id: string;
+  fullName: string;
+  email: string;
+  role: Role;
+}
+
+/**
+ * One household as the login screen remembers it. Row level security lets an
+ * access token read only its own family, so the moment a person signs in
+ * somewhere else the previous family disappears from the fetched data. Nothing
+ * is lost in the database, only in this browser's view, and this list is what
+ * keeps the door back open: the names, the codes and the member accounts of
+ * every household this device has ever been inside.
+ */
+export interface KnownHousehold {
+  familyId: string;
+  name: string;
+  inviteCode: string;
+  currency: string;
+  createdAt: string;
+  members: KnownMember[];
+  lastSeen: string;
+}
+
+export function householdsFromDb(db: DB): KnownHousehold[] {
+  const today = new Date().toISOString().slice(0, 10);
+  return db.families.map((f) => ({
+    familyId: f.id,
+    name: f.name,
+    inviteCode: f.inviteCode ?? inviteCodeFor(f),
+    currency: f.currency,
+    createdAt: f.createdAt,
+    members: db.users
+      .filter((u) => u.familyId === f.id)
+      .map((u) => ({ id: u.id, fullName: u.fullName, email: u.email, role: u.role })),
+    lastSeen: today,
+  }));
+}
+
+/**
+ * Folds a freshly read household into the remembered list. A household is
+ * replaced, never appended twice, and the list stays in the order the person
+ * last saw them, newest first, so their own family is the top button.
+ */
+export function mergeHouseholds(known: KnownHousehold[], incoming: KnownHousehold[]): KnownHousehold[] {
+  const byId = new Map(known.map((h) => [h.familyId, h]));
+  for (const h of incoming) byId.set(h.familyId, h);
+  return Array.from(byId.values()).sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
+}
+
+/** The household a typed code belongs to, looked up without opening any list. */
+export function householdByCode(known: KnownHousehold[], code: string): KnownHousehold | undefined {
+  const q = normaliseInviteCode(code);
+  if (!q) return undefined;
+  return known.find((h) => h.inviteCode === q);
+}
+
+/**
+ * The database the registration checks should run against. Row level security
+ * hands a signed-in member exactly one household, so on this device a relative's
+ * invite code can point at a family that is remembered but not currently loaded.
+ * Without this union typing that code would fail the invite check before the
+ * request ever reached PostgreSQL. Rows already present in db always win, the
+ * remembered copy only fills the gaps.
+ */
+export function withRememberedHouseholds(db: DB, known: KnownHousehold[]): DB {
+  const missing = known.filter((h) => !db.families.some((f) => f.id === h.familyId));
+  if (!missing.length) return db;
+  return {
+    ...db,
+    families: [
+      ...db.families,
+      ...missing.map((h): Family => ({ id: h.familyId, name: h.name, currency: h.currency, createdAt: h.createdAt, inviteCode: h.inviteCode })),
+    ],
+    users: [
+      ...db.users,
+      ...missing.flatMap((h) =>
+        h.members.map((m): User => ({ id: m.id, familyId: h.familyId, fullName: m.fullName, email: m.email, role: m.role, createdAt: h.createdAt })),
+      ),
+    ],
+  };
+}
+
+
+
 /* ------------------------------------------------------- offline defaults */
 
 /**
@@ -201,3 +289,37 @@ export function defaultsForFamily(familyId: string) {
     tags: seedTags.map((t) => ({ ...t, id: uid(`tag`), familyId })),
   };
 }
+
+export interface NewHouseholdResult {
+  db: DB;
+  family: Family;
+  owner: User;
+}
+
+/**
+ * Registers a household offline without touching the others. The first version
+ * of this screen replaced the whole local dataset, so creating a second family
+ * hid the first one from the account list until the browser storage was reset:
+ * the rows were still fine in PostgreSQL, only this device forgot them. Adding
+ * instead of replacing keeps every household the device has legitimately seen.
+ */
+export function withNewHousehold(prev: DB, input: RegistrationInput, language: Lang, now = new Date()): NewHouseholdResult {
+  const { family, owner } = buildNewFamily(input, now);
+  const defaults = defaultsForFamily(family.id);
+  return {
+    family,
+    owner,
+    db: {
+      families: [...prev.families.filter((f) => f.id !== family.id), family],
+      users: [...prev.users.filter((u) => u.id !== owner.id), owner],
+      preferences: [...prev.preferences.filter((p) => p.userId !== owner.id), { userId: owner.id, language, monthlyReminderDay: 10 }],
+      categories: [...prev.categories, ...defaults.categories],
+      accounts: [...prev.accounts, ...defaults.accounts],
+      tags: [...prev.tags, ...defaults.tags],
+      transactions: prev.transactions,
+      transactionTags: prev.transactionTags,
+      budgets: prev.budgets,
+    },
+  };
+}
+

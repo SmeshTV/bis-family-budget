@@ -25,6 +25,7 @@ import {
 import { formatLabel, type ImportPreview } from "./import";
 import { SAMPLE_STATEMENTS } from "./samples";
 import { SUPPORTED_CURRENCIES, emptyRegistration, registrationOk, type RegistrationInput } from "./register";
+import { remoteConfig } from "./remote";
 
 /* ---------------------------------------------------------- register panel */
 
@@ -32,12 +33,19 @@ import { SUPPORTED_CURRENCIES, emptyRegistration, registrationOk, type Registrat
  * The live tick list Arman's checks produce: every rule is recomputed on each
  * keystroke, so the person registering can see which requirement is still open
  * instead of discovering them one by one after a failed submit.
+ *
+ * `seedCode` opens the panel straight in "join with a code" mode: the login
+ * screen hands the typed code over here, so a relative never has to find their
+ * family in a list first. The panel is remounted per code, so no effect has to
+ * copy a prop into state.
  */
-function RegisterPanel() {
+function RegisterPanel({ seedCode }: { seedCode?: string }) {
   const { db, register, registrationChecks, inviteCodeOf } = useStore();
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const [input, setInput] = useState<RegistrationInput>(emptyRegistration());
+  const [open, setOpen] = useState(Boolean(seedCode));
+  const [input, setInput] = useState<RegistrationInput>(() =>
+    seedCode ? { ...emptyRegistration(), mode: "join_family", inviteCode: seedCode } : emptyRegistration(),
+  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -134,8 +142,21 @@ function RegisterPanel() {
 /* ------------------------------------------------------------------ login */
 
 export function Login() {
-  const { db, login, lang, setLang } = useStore();
+  const { households, householdOfCode, login, lang, setLang, signInAndConnect, cloudEmail } = useStore();
   const t = useT();
+  const cloud = remoteConfig() !== null;
+  const [creds, setCreds] = useState({ email: "", password: "" });
+  const [code, setCode] = useState("");
+  const [seedCode, setSeedCode] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const found = householdOfCode(code);
+
+  async function enter() {
+    setBusy(true);
+    await signInAndConnect(creds.email.trim(), creds.password);
+    setBusy(false);
+  }
+
   return (
     <div className="login-wrap">
       <div className="login-panel">
@@ -153,19 +174,88 @@ export function Login() {
             </button>
           ))}
         </div>
-        <p className="hint">{t("selectAccount")}</p>
-        <ul className="account-list">
-          {db.users.map((u) => (
-            <li key={u.id}>
-              <button className="account-btn" onClick={() => login(u.id)}>
-                <span className="avatar">{u.fullName.slice(0, 1)}</span>
-                <span className="account-name">{u.fullName}</span>
-                <Badge tone={u.role === "viewer" ? "warn" : "good"}>{t(`role_${u.role}`)}</Badge>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <RegisterPanel />
+
+        {cloud && (
+          <div className="login-block">
+            <p className="hint">{t("login_by_password")}</p>
+            <div className="form-grid">
+              <Field label={t("email")}>
+                <input
+                  value={creds.email}
+                  onChange={(e) => setCreds({ ...creds, email: e.target.value })}
+                  placeholder={cloudEmail ?? "aigerim@family.kz"}
+                  autoComplete="username"
+                />
+              </Field>
+              <Field label={t("cloud_password")}>
+                <input
+                  type="password"
+                  value={creds.password}
+                  onChange={(e) => setCreds({ ...creds, password: e.target.value })}
+                  onKeyDown={(e) => e.key === "Enter" && void enter()}
+                  autoComplete="current-password"
+                />
+              </Field>
+            </div>
+            <Button size="sm" onClick={() => void enter()} disabled={busy || !creds.email.trim() || !creds.password}>
+              {busy ? t("reg_cloud_creating") : t("sign_in_cloud")}
+            </Button>
+          </div>
+        )}
+
+        <div className="login-block">
+          <p className="hint">{t("login_by_code")}</p>
+          <div className="code-row">
+            <input
+              className="code-input"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="F0008"
+              maxLength={8}
+            />
+            <Button size="sm" variant="subtle" onClick={() => setSeedCode(code.trim().toUpperCase())} disabled={code.trim().length < 3}>
+              {t("login_continue")}
+            </Button>
+          </div>
+          {code.trim() && (
+            <p className="muted small">{found ? `${t("login_code_found")}: ${found.name}` : t("login_code_unknown")}</p>
+          )}
+        </div>
+
+        {households.length > 0 && (
+          <div className="login-block">
+            <p className="hint">{t("login_known_families")}</p>
+            <ul className="household-list">
+              {households.map((h) => (
+                <li key={h.familyId} className="household">
+                  <div className="household-head">
+                    <span className="household-name">{h.name}</span>
+                    <Badge tone="neutral">{h.inviteCode}</Badge>
+                  </div>
+                  <ul className="account-list">
+                    {h.members.map((m) => (
+                      <li key={m.id}>
+                        <button
+                          className="account-btn"
+                          onClick={() => {
+                            setCreds({ email: m.email, password: creds.password });
+                            login(m.id);
+                          }}
+                        >
+                          <span className="avatar">{m.fullName.slice(0, 1)}</span>
+                          <span className="account-name">{m.fullName}</span>
+                          <Badge tone={m.role === "viewer" ? "warn" : "good"}>{t(`role_${m.role}`)}</Badge>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <RegisterPanel key={seedCode ?? "register"} seedCode={seedCode} />
         <p className="muted small">{t("demo_note")}</p>
       </div>
     </div>

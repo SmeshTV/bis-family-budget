@@ -6,13 +6,17 @@ import { dedupePlan, hasDuplicate, type DedupePlan } from "./dedupe";
 import { analyzeBankImport, importDrafts, type ImportPreview } from "./import";
 import {
   buildJoiningMember,
-  buildNewFamily,
   checkRegistration,
-  defaultsForFamily,
   familyForInvite,
+  householdByCode,
+  householdsFromDb,
   inviteCodeFor,
+  mergeHouseholds,
   registrationFailure,
   registrationOk,
+  withNewHousehold,
+  withRememberedHouseholds,
+  type KnownHousehold,
   type RegistrationInput,
 } from "./register";
 import {
@@ -41,6 +45,7 @@ import {
 const STORAGE_KEY = "fbt.db.v1";
 const SESSION_KEY = "fbt.session.v1";
 const LANG_KEY = "fbt.lang.v1";
+const HOUSEHOLDS_KEY = "fbt.households.v1";
 
 export type ValidationErrors = Record<string, string | undefined>;
 
@@ -50,6 +55,10 @@ export function hasErrors(errors: ValidationErrors): boolean {
 
 interface StoreValue {
   db: DB;
+  /** Every household this device has been inside, newest first, even the ones RLS will not currently read. */
+  households: KnownHousehold[];
+  /** Resolves a typed invite code straight to its household, no list required. */
+  householdOfCode: (code: string) => KnownHousehold | undefined;
   session: Session | null;
   lang: Lang;
   /** The currency of the family the signed-in person belongs to. */
@@ -116,9 +125,30 @@ function loadSession(): Session | null {
   }
 }
 
+/**
+ * The households this device has been inside. A member can only ever read their
+ * own family, so the fetched data always describes one household, and without
+ * this list signing into a second one would push the first out of the login
+ * screen even though its rows are untouched in PostgreSQL.
+ */
+function loadHouseholds(): KnownHousehold[] {
+  try {
+    const raw = localStorage.getItem(HOUSEHOLDS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as KnownHousehold[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((h) => h && h.familyId && h.inviteCode) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(() => loadDb());
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [households, setHouseholds] = useState<KnownHousehold[]>(() => {
+    const stored = loadHouseholds();
+    // The very first run only has the built-in demo household to remember.
+    return mergeHouseholds(stored, householdsFromDb(loadDb()));
+  });
   const [lang, setLangState] = useState<Lang>(() => (localStorage.getItem(LANG_KEY) as Lang) || "en");
   const [sync, setSync] = useState<SyncStatus>("offline");
   const [syncMessage, setSyncMessage] = useState("Built-in demo dataset. No network required.");
@@ -135,6 +165,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem(LANG_KEY, lang);
   }, [lang]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HOUSEHOLDS_KEY, JSON.stringify(households));
+    } catch {
+      /* a private window keeps the list in memory for this session only */
+    }
+  }, [households]);
 
   const setLang = useCallback(
     (l: Lang) => {
@@ -222,6 +260,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const remote = await fetchAll(cfg);
         cfgRef.current = cfg;
         setDb(remote);
+        setHouseholds((prev) => mergeHouseholds(prev, householdsFromDb(remote)));
         setSync("live");
         setSyncMessage(
           `Live on Supabase. ${remote.transactions.length} transactions, ${remote.budgets.length} budget rows and ${remote.users.length} members read through PostgreSQL under row level security.`,
@@ -492,16 +531,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /* ------------------------------------------------- registration (Arman) */
 
-  const registrationChecks = useCallback((input: RegistrationInput) => checkRegistration(input, db), [db]);
+  /** The household list as the registration rules see it: loaded rows first, remembered ones fill the gaps. */
+  const scopeDb = useMemo(() => withRememberedHouseholds(db, households), [db, households]);
+
+  const registrationChecks = useCallback((input: RegistrationInput) => checkRegistration(input, scopeDb), [scopeDb]);
 
   const inviteCodeOf = useCallback(
     (familyId: string) => {
-      const family = db.families.find((f) => f.id === familyId);
+      const family = scopeDb.families.find((f) => f.id === familyId);
       if (!family) return "";
       return family.inviteCode ?? inviteCodeFor(family);
     },
-    [db.families],
+    [scopeDb.families],
   );
+
+  /** Looks a typed code up in the households this device knows, no list required. */
+  const householdOfCode = useCallback((code: string) => householdByCode(households, code), [households]);
 
   /**
    * One entry point for both paths. The cloud is tried first when the build has
@@ -511,7 +556,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    */
   const register = useCallback<StoreValue["register"]>(
     async (input) => {
-      const checks = checkRegistration(input, db);
+      const checks = checkRegistration(input, scopeDb);
       const failure = registrationFailure(checks);
       if (!registrationOk(checks) || failure) return { ok: false, message: failure ?? "validation_required" };
 
@@ -545,35 +590,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
 
       if (input.mode === "new_family") {
-        const { family, owner } = buildNewFamily(input);
-        const defaults = defaultsForFamily(family.id);
-        setDb({
-          families: [family],
-          users: [owner],
-          preferences: [{ userId: owner.id, language: lang, monthlyReminderDay: 10 }],
-          categories: defaults.categories,
-          accounts: defaults.accounts,
-          tags: defaults.tags,
-          transactions: [],
-          transactionTags: [],
-          budgets: [],
-        });
-        setSession({ userId: owner.id, familyId: family.id, role: "owner" });
-        return { ok: true, message: "reg_local_done", inviteCode: family.inviteCode };
+        const created = withNewHousehold(db, input, lang);
+        setDb(created.db);
+        setHouseholds((prev) => mergeHouseholds(prev, householdsFromDb(created.db)));
+        setSession({ userId: created.owner.id, familyId: created.family.id, role: "owner" });
+        return { ok: true, message: "reg_local_done", inviteCode: created.family.inviteCode };
       }
 
-      const family = familyForInvite(db, input.inviteCode);
+      const family = familyForInvite(scopeDb, input.inviteCode);
       if (!family) return { ok: false, message: "reg_invite_unknown" };
       const member = buildJoiningMember(input, family);
       setDb((prev) => ({
         ...prev,
+        families: prev.families.some((f) => f.id === family.id) ? prev.families : [...prev.families, family],
         users: [...prev.users, member],
         preferences: [...prev.preferences, { userId: member.id, language: lang, monthlyReminderDay: 10 }],
       }));
+      setHouseholds((prev) =>
+        mergeHouseholds(prev, [{
+          familyId: family.id,
+          name: family.name,
+          inviteCode: family.inviteCode ?? inviteCodeFor(family),
+          currency: family.currency,
+          createdAt: family.createdAt,
+          members: [...(prev.find((h) => h.familyId === family.id)?.members ?? []), { id: member.id, fullName: member.fullName, email: member.email, role: member.role }],
+          lastSeen: new Date().toISOString().slice(0, 10),
+        }]),
+      );
       setSession({ userId: member.id, familyId: family.id, role: "member" });
       return { ok: true, message: "reg_join_done", inviteCode: inviteCodeOf(family.id) };
     },
-    [db, lang, connectRemote, inviteCodeOf],
+    [db, scopeDb, lang, households, connectRemote, inviteCodeOf],
   );
 
   /* --------------------------------------------------- bank import (Ikmat) */
@@ -657,6 +704,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       session,
       lang,
       currency,
+      households,
+      householdOfCode,
       setLang,
       login,
       logout,
@@ -690,7 +739,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       duplicates,
       dropDuplicate,
     }),
-    [db, session, lang, currency, setLang, login, logout, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, auth, allowed, addTransaction, updateTransaction, deleteTransaction, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addMember, setMemberRole, deleteMember, setBudget, addTag, deleteTag, registrationChecks, register, inviteCodeOf, previewImport, commitImport, duplicates, dropDuplicate],
+    [db, households, householdOfCode, session, lang, currency, setLang, login, logout, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, auth, allowed, addTransaction, updateTransaction, deleteTransaction, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addMember, setMemberRole, deleteMember, setBudget, addTag, deleteTag, registrationChecks, register, inviteCodeOf, previewImport, commitImport, duplicates, dropDuplicate],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
