@@ -148,6 +148,36 @@ create trigger trg_enforce_category_type
   before insert or update on transactions
   for each row execute function enforce_category_type();
 
+-- Cross-family guard (Task 12, "защита между семьями"). A row-level policy can
+-- only look at the family written into the row itself, so until now a member of
+-- one household could file a movement of his own family under another family's
+-- category, account or author id - the foreign keys prove the rows exist, not
+-- whose they are. Every reference of a movement must live inside the same
+-- family as the movement.
+create or replace function enforce_family_scope() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select family_id from categories where id = new.category_id) is distinct from new.family_id then
+    raise exception 'import_rejected: category % belongs to another family', new.category_id
+      using errcode = '42501';
+  end if;
+  if (select family_id from accounts where id = new.account_id) is distinct from new.family_id then
+    raise exception 'import_rejected: account % belongs to another family', new.account_id
+      using errcode = '42501';
+  end if;
+  if (select family_id from users where id = new.created_by) is distinct from new.family_id then
+    raise exception 'import_rejected: member % belongs to another family', new.created_by
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_enforce_family_scope on transactions;
+create trigger trg_enforce_family_scope
+  before insert or update on transactions
+  for each row execute function enforce_family_scope();
+
 -- The account balance is a derived value; keeping it in one place (a trigger)
 -- is what makes an insert plus a balance update a single atomic transaction.
 create or replace function apply_balance() returns trigger
@@ -199,6 +229,24 @@ create table if not exists budgets (
 );
 
 create index if not exists idx_budgets_family_period on budgets(family_id, period);
+
+-- Same cross-family rule as for the movements: a limit is only meaningful when
+-- the category it caps belongs to the family that sets it.
+create or replace function enforce_budget_scope() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select family_id from categories where id = new.category_id) is distinct from new.family_id then
+    raise exception 'import_rejected: category % belongs to another family', new.category_id
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_enforce_budget_scope on budgets;
+create trigger trg_enforce_budget_scope
+  before insert or update on budgets
+  for each row execute function enforce_budget_scope();
 
 -- ---------------------------------------------------------------------- tags
 create table if not exists tags (
@@ -387,10 +435,22 @@ create policy "same family reads the bridge"
   );
 
 drop policy if exists "member and up write the bridge" on transaction_tags;
+-- The bridge is the one table without its own family_id column, so its family is
+-- only known through the two rows it points at. Checking the role alone let a
+-- member of any household tag, or untag, a movement belonging to another one:
+-- both sides of the link must sit inside the caller's family.
 create policy "member and up write the bridge"
   on transaction_tags for all
-  using (current_member_role() in ('owner','admin','member'))
-  with check (current_member_role() in ('owner','admin','member'));
+  using (
+    current_member_role() in ('owner','admin','member')
+    and transaction_id in (select id from transactions where family_id = current_family_id())
+    and tag_id          in (select id from tags         where family_id = current_family_id())
+  )
+  with check (
+    current_member_role() in ('owner','admin','member')
+    and transaction_id in (select id from transactions where family_id = current_family_id())
+    and tag_id          in (select id from tags         where family_id = current_family_id())
+  );
 
 -- ============================================================================
 --  Task 11 additions: a family that registers itself, and imports that cannot

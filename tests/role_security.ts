@@ -7,7 +7,7 @@
  *   2. does supabase/schema.sql write the same rules as policies, one per
  *      action, with the right command and the right role list.
  *
- * The live half, the ten checks that ask the running PostgreSQL server for an
+ * The live half, the nineteen checks that ask the running PostgreSQL server for an
  * answer instead of reading its text, is in tests/rls_live.ts and runs with
  * npm run test:live.
  */
@@ -174,4 +174,49 @@ test("policies in sql", "one owner per family is a database rule, not a screen h
 test("policies in sql", "the security column of the new duplicate index is present", () => {
   assert(/import_key/i.test(schema), "transactions.import_key is expected for bank imports");
   assert(/unique[^\n]*import_key/i.test(schema), "a unique index on import_key is expected");
+});
+
+/* ------------------------------------------- cross family scope (Task 12) */
+
+/** The body of one trigger function, from its declaration to its closing dollar tags. */
+function triggerBody(name: string): string {
+  const at = schema.toLowerCase().indexOf(`function ${name}(`);
+  if (at < 0) return "";
+  const end = schema.indexOf("$$;", at);
+  return schema.slice(at, end < 0 ? undefined : end);
+}
+
+test("policies in sql", "the bridge is guarded by the family of both of its ends", () => {
+  const block = policyBlock("member and up write the bridge");
+  assert(block.length > 0, "the policy covering transaction_tags is missing");
+  assert(
+    /transaction_id\s+in\s*\(select id from transactions where family_id = current_family_id\(\)\)/i.test(block),
+    "a movement of another family must not be reachable through the bridge",
+  );
+  assert(
+    /tag_id\s+in\s*\(select id from tags\s+where family_id = current_family_id\(\)\)/i.test(block),
+    "a tag of another family must not be attachable through the bridge",
+  );
+  // The bridge has no family_id column of its own, so both clauses have to
+  // appear twice: once for the rows a caller may read, once for the rows it
+  // may write (USING and WITH CHECK).
+  assertEqual((block.match(/current_family_id\(\)/gi) ?? []).length, 4, "family check in USING and in WITH CHECK, on both ends");
+});
+
+test("policies in sql", "a movement cannot borrow a category, an account or an author from another family", () => {
+  const body = triggerBody("enforce_family_scope");
+  assert(body.length > 0, "the cross family guard for transactions is missing");
+  for (const table of ["categories", "accounts", "users"]) {
+    assert(new RegExp(`select family_id from ${table} where id = new\\.`, "i").test(body), `${table} is not checked against the family of the movement`);
+  }
+  assert(/security definer/i.test(body), "the guard reads other tables, so it must be security definer");
+  assert(/drop trigger if exists trg_enforce_family_scope on transactions/i.test(schema), "the trigger has to be re-appliable");
+  assert(/create trigger trg_enforce_family_scope\s+before insert or update on transactions/i.test(schema), "the guard must run on insert and on update");
+});
+
+test("policies in sql", "a budget cannot cap a category of another family", () => {
+  const body = triggerBody("enforce_budget_scope");
+  assert(body.length > 0, "the cross family guard for budgets is missing");
+  assert(/select family_id from categories where id = new\.category_id/i.test(body), "the budget guard must compare the category owner");
+  assert(/create trigger trg_enforce_budget_scope\s+before insert or update on budgets/i.test(schema), "the budget guard must run on insert and on update");
 });
