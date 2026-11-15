@@ -1114,3 +1114,129 @@ select.mini {
   margin-top: 2px;
   accent-color: var(--warn);
 }
+
+/* ---------------------------------------------------------------- one line */
+
+/*
+ * The lines a person typed, and what the parser read out of each one. A line
+ * that is still missing an amount or a category is dimmed and named, so the
+ * screen never looks like it saved something it did not.
+ */
+.line-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.line-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  font-size: 12.6px;
+}
+
+.line-item.open {
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.line-raw {
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  color: var(--muted);
+  min-width: 210px;
+}
+
+.line-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* ------------------------------------------------------------- gamification */
+
+.sub-head {
+  margin: 16px 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.badge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.badge-list li {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.badge-list li.earned {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.badge-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.badge-list li.earned .badge-name::after {
+  content: " ✓";
+  color: var(--accent);
+}
+
+.badge-detail {
+  float: right;
+  font-size: 11.6px;
+  color: var(--muted);
+}
+
+.badge-list .track {
+  margin-top: 7px;
+  height: 6px;
+}
+
+.goal-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 13px;
+}
+
+.track.big {
+  height: 14px;
+}
+
+.fill.good {
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+}
+
+.goal-set {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.goal-set .field {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.table tr.me {
+  background: rgba(52, 211, 153, 0.09);
+}

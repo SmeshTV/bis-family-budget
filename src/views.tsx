@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { useStore } from "./store";
 import { useT, Card, Button, Field, Badge, Modal, Empty } from "./ui";
 import { formatMoney, currentPeriod, periodList, totalsFor, spendingByCategory, budgetRows, monthlyTrend, tagIdsFor, search, toCsv, type SearchHit } from "./selectors";
@@ -24,6 +24,10 @@ import {
 } from "./filters";
 import { formatLabel, type ImportPreview } from "./import";
 import { SAMPLE_STATEMENTS } from "./samples";
+import { draftIsComplete, draftToTransaction, parseLines, type OneLineContext, type OneLineDraft } from "./oneLine";
+import { statementTextFromBytes, writeWorkbook } from "./xlsx";
+import { categoryTotals, ledgerOf, placeList, placeSheets, type PlaceSort } from "./shops";
+import { familyGoal, leaderboard, loadGoal, saveGoal, type MemberScore } from "./gamify";
 import { SUPPORTED_CURRENCIES, emptyRegistration, registrationOk, type RegistrationInput } from "./register";
 import { remoteConfig } from "./remote";
 
@@ -265,9 +269,13 @@ export function Login() {
 /* -------------------------------------------------------------- dashboard */
 
 export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => void }) {
-  const { db, currency, lang } = useStore();
+  const { db, currency, lang, session } = useStore();
   const t = useT();
   const period = currentPeriod(db);
+  const familyId = session?.familyId ?? db.families[0].id;
+  const today = isoToday();
+  const board = useMemo(() => leaderboard(db, today, period, lang, familyId), [db, today, period, lang, familyId]);
+  const me = board.find((row) => row.userId === session?.userId);
   const totals = totalsFor(db, period);
   const periods = periodList(db);
   const prev = periods.length > 1 ? periods[periods.length - 2] : periods[0] ?? currentPeriod(db);
@@ -354,6 +362,20 @@ export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => vo
           </ul>
         </Card>
       </div>
+
+      <div className="two-col">
+        <Card title={`${t("gam_your_score")} · ${period}`}>
+          <ScoreRow me={me} />
+          <p className="muted small">{t("gam_rule")}</p>
+          <p className="sub-head">{t("gam_badges")}</p>
+          <BadgeRow badges={me?.badges ?? board[0]?.badges ?? []} />
+          <p className="sub-head">{t("gam_goal")}</p>
+          <GoalCard period={period} currency={currency} lang={lang} />
+        </Card>
+        <Card title={t("gam_board")}>
+          <BoardCard board={board} meId={session?.userId} />
+        </Card>
+      </div>
     </div>
   );
 }
@@ -394,6 +416,242 @@ function TxRow({ tx }: { tx: Transaction }) {
         {formatMoney(tx.amount, currency, lang)}
       </strong>
     </li>
+  );
+}
+
+/* --------------------------------------------------------- one line entry */
+
+/** The day the screen writes with, shared by the entry panel and the score. */
+function isoToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** The store generates its own id, so the parsed draft hands over the rest. */
+function withoutId(tx: Transaction): Omit<Transaction, "id"> {
+  const { familyId, categoryId, accountId, createdBy, type, amount, description, date, recurrence, isRecurring, importKey } = tx;
+  return { familyId, categoryId, accountId, createdBy, type, amount, description, date, recurrence, isRecurring, importKey };
+}
+
+/**
+ * Almansur's entry: one line writes one movement. A person who just came back
+ * from the shops remembers "twelve eleven, four thousand two hundred,
+ * groceries, Kaspi" and nothing else, so the screen takes that sentence and
+ * shows what it understood before a single row is written. A line it cannot
+ * finish is reported as unfinished rather than guessed into the ledger.
+ */
+function OneLinePanel() {
+  const { db, session, addTransaction } = useStore();
+  const t = useT();
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+
+  const ctx = useMemo<OneLineContext>(
+    () => ({
+      categories: db.categories.filter((c) => c.isActive),
+      accounts: db.accounts,
+      today: isoToday(),
+      defaultAccountId: db.accounts[0]?.id,
+    }),
+    [db.categories, db.accounts],
+  );
+
+  const drafts = useMemo(() => parseLines(text, ctx), [text, ctx]);
+  const ready = drafts.filter(draftIsComplete).length;
+
+  function save() {
+    const ids = { familyId: session?.familyId ?? db.families[0].id, userId: session?.userId ?? db.users[0].id };
+    let saved = 0;
+    let already = 0;
+    for (const draft of drafts) {
+      const tx = draftToTransaction(draft, ctx, ids);
+      if (!tx) continue;
+      const errors = addTransaction(withoutId(tx), []);
+      if (errors.duplicate) already += 1;
+      else if (Object.keys(errors).length === 0) saved += 1;
+    }
+    setResult(`${saved} ${t("one_line_saved")}${already ? ` · ${already} ${t("import_status_duplicate")}` : ""}`);
+    if (saved > 0) setText("");
+  }
+
+  return (
+    <Card title={t("one_line_title")}>
+      <p className="muted small">{t("one_line_hint")}</p>
+      <textarea
+        className="code-area"
+        rows={3}
+        value={text}
+        placeholder={t("one_line_placeholder")}
+        onChange={(e) => { setText(e.target.value); setResult(null); }}
+      />
+      <p className="muted small">{t("one_line_examples")}</p>
+      {drafts.length > 0 && (
+        <ul className="line-list">
+          {drafts.map((draft, i) => (
+            <DraftLine key={`${draft.raw}-${i}`} draft={draft} ctx={ctx} />
+          ))}
+        </ul>
+      )}
+      <div className="modal-foot">
+        <span className="muted small">{ready > 0 ? `${ready} ${t("count_records")}` : t("one_line_nothing")}</span>
+        <Button size="sm" onClick={save} disabled={ready === 0}>{t("one_line_save")}</Button>
+      </div>
+      {result && <p className="muted small">{result}</p>}
+    </Card>
+  );
+}
+
+/** One parsed line: the words as typed, then what the parser read out of them. */
+function DraftLine({ draft, ctx }: { draft: OneLineDraft; ctx: OneLineContext }) {
+  const t = useT();
+  const category = ctx.categories.find((c) => c.id === draft.categoryId);
+  const account = ctx.accounts.find((a) => a.id === draft.accountId);
+  const chips = [
+    draft.date,
+    `${draft.type === "income" ? "+" : "−"}${draft.amount === null ? "?" : draft.amount.toLocaleString("ru-RU")}`,
+    category?.name ?? null,
+    account?.name ?? null,
+    draft.description || null,
+  ].filter((x): x is string => Boolean(x));
+  return (
+    <li className={`line-item ${draftIsComplete(draft) ? "ok" : "open"}`}>
+      <span className="line-raw">{draft.raw}</span>
+      <span className="line-found">
+        {chips.map((chip) => (
+          <Badge key={chip} tone={draftIsComplete(draft) ? "good" : "neutral"}>{chip}</Badge>
+        ))}
+      </span>
+      {draft.missing.length > 0 && (
+        <Badge tone="warn">
+          {t("one_line_missing")}: {draft.missing.map((m) => t(m)).join(" / ")}
+        </Badge>
+      )}
+    </li>
+  );
+}
+
+/* ------------------------------------------------------------ gamification */
+
+/**
+ * Alikhan's part of the dashboard. The habit of writing things down is what
+ * makes a family budget work, so the numbers that measure it sit on the first
+ * screen rather than behind a tab: the score of the person looking at it, how
+ * the score is computed, the household leaderboard, and the month's goal.
+ *
+ * Nothing here is stored. Every point is recomputed from the movements in the
+ * database, which is why deleting one takes its points with it.
+ */
+function ScoreRow({ me }: { me: MemberScore | undefined }) {
+  const t = useT();
+  if (!me) {
+    return <p className="muted small">{t("gam_board_hint")}</p>;
+  }
+  return (
+    <div className="stat-row">
+      <Stat label={t("gam_your_score")} value={String(me.points)} tone="neutral" />
+      <Stat label={t("gam_streak")} value={`${me.streak} ${t("gam_days")}`} tone={me.streak > 0 ? "good" : "neutral"} />
+      <Stat label={t("gam_best")} value={`${me.bestStreak} ${t("gam_days")}`} tone="neutral" />
+      <Stat label={t("gam_movements")} value={String(me.movements)} tone="neutral" />
+      <Stat label={t("budget_limit")} value={`${me.budgetKept} / ${me.budgetsTotal}`} tone={me.budgetKept === me.budgetsTotal ? "good" : "neutral"} />
+    </div>
+  );
+}
+
+function BadgeRow({ badges }: { badges: MemberScore["badges"] }) {
+  return (
+    <ul className="badge-list">
+      {badges.map((b) => (
+        <li key={b.id} className={b.earned ? "earned" : "open"} title={b.detail}>
+          <span className="badge-name">{b.name}</span>
+          <span className="badge-detail">{b.detail}</span>
+          <div className="track">
+            <div className="fill" style={{ width: `${Math.round(b.progress * 100)}%` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BoardCard({ board, meId }: { board: MemberScore[]; meId?: string }) {
+  const t = useT();
+  if (!board.length) return <Empty text={t("no_data")} />;
+  return (
+    <>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>{t("name")}</th>
+            <th>{t("gam_points")}</th>
+            <th>{t("gam_streak")}</th>
+            <th>{t("gam_movements")}</th>
+            <th>{t("gam_badges")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {board.map((row, i) => (
+            <tr key={row.userId} className={row.userId === meId ? "me" : undefined}>
+              <td>{i + 1}</td>
+              <td>{row.name}</td>
+              <td>{row.points}</td>
+              <td>{row.streak}</td>
+              <td>{row.movements}</td>
+              <td>{row.badges.filter((b) => b.earned).length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">{t("gam_board_hint")}</p>
+    </>
+  );
+}
+
+/**
+ * The household's savings goal. It is a decision, not a number that comes out
+ * of the bank, so only a role that sets budgets may set it, and clearing it
+ * takes the claim of success with it.
+ */
+function GoalCard({ period, currency, lang }: { period: string; currency: string; lang: Lang }) {
+  const { db, session, can } = useStore();
+  const t = useT();
+  const familyId = session?.familyId ?? db.families[0].id;
+  const [target, setTarget] = useState(() => loadGoal(familyId));
+  const goal = familyGoal(db, period, target, familyId);
+  const left = Math.max(0, goal.target - goal.saved);
+  return (
+    <>
+      <div className="goal-line">
+        <span className="bar-name">{t("gam_goal_saved")}</span>
+        <strong>{formatMoney(goal.saved, currency, lang)}</strong>
+        {goal.target > 0 && <span className="muted"> / {formatMoney(goal.target, currency, lang)}</span>}
+      </div>
+      <div className="track big">
+        <div className="fill good" style={{ width: `${Math.round(goal.share * 100)}%` }} />
+      </div>
+      <p className="muted small">
+        {goal.target === 0
+          ? t("gam_goal_none")
+          : goal.reached
+            ? t("gam_goal_reached")
+            : `${formatMoney(left, currency, lang)} ${t("gam_goal_left")}`}
+      </p>
+      {can("manageBudgets") && (
+        <div className="goal-set">
+          <Field label={t("gam_goal_target")}>
+            <input
+              type="number"
+              min="0"
+              value={target || ""}
+              placeholder="0"
+              onChange={(e) => setTarget(Number(e.target.value) || 0)}
+            />
+          </Field>
+          <Button size="sm" variant="subtle" onClick={() => setTarget(saveGoal(familyId, target))}>
+            {t("gam_goal_set")}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -595,6 +853,8 @@ export function Transactions() {
         {rows.length > 40 && <p className="muted small">40 · {rows.length}</p>}
       </Card>
 
+      {can("addTransaction") && <OneLinePanel />}
+
       <Card title={t("dup_heading")}>
         {plan.groups.length === 0 ? (
           <p className="muted">{t("dup_clean")}</p>
@@ -636,6 +896,11 @@ export function Transactions() {
  * the format, the row count, the direction of every line, the category the
  * decision table suggested, and which lines the duplicate detector already
  * recognises.
+ *
+ * The file button takes what the bank actually hands out. A Kaspi .xlsx and a
+ * Halyk .csv of the same week have to end as the same preview and the same
+ * rows, so the workbook is only turned into the text grid the CSV pipeline
+ * already understands; the parsing itself is never repeated here.
  */
 function ImportModal({
   preview,
@@ -649,17 +914,39 @@ function ImportModal({
   const t = useT();
   const [text, setText] = useState("");
   const [result, setResult] = useState<string | null>(null);
+  const [file, setFile] = useState<{ name: string; problems: string[] } | null>(null);
   const shown = useMemo(() => preview(text), [preview, text]);
+
+  async function pickFile(e: ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    const bytes = new Uint8Array(await picked.arrayBuffer());
+    const parsed = statementTextFromBytes(bytes, picked.name);
+    setFile({ name: picked.name, problems: parsed.problems });
+    setText(parsed.text);
+    setResult(null);
+    e.target.value = "";
+  }
 
   return (
     <Modal title={t("import_bank")} onClose={onClose}>
       <div className="scope-row">
         {SAMPLE_STATEMENTS.map((s) => (
-          <button key={s.id} className={`chip ${text === s.text ? "on" : ""}`} onClick={() => { setText(s.text); setResult(null); }}>
+          <button key={s.id} className={`chip ${text === s.text ? "on" : ""}`} onClick={() => { setText(s.text); setResult(null); setFile(null); }}>
             {s.label}
           </button>
         ))}
       </div>
+      <Field label={t("import_file")}>
+        <input type="file" accept=".xlsx,.xlsm,.xltx,.xltm,.csv,.txt" onChange={(e) => void pickFile(e)} />
+      </Field>
+      <p className="muted small">{t("import_file_hint")}</p>
+      {file && (
+        <p className="muted small">
+          {t("import_file_name")}: <strong>{file.name}</strong>
+          {file.problems.length > 0 && ` · ${t("import_problems")}: ${file.problems.join(", ")}`}
+        </p>
+      )}
       <Field label={t("import_paste")}>
         <textarea className="code-area" rows={6} value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} placeholder="Дата,Описание,Сумма" />
       </Field>
@@ -983,7 +1270,7 @@ export function Budgets() {
 /* ------------------------------------------------------------------ reports */
 
 export function Reports() {
-  const { db, currency, lang, can } = useStore();
+  const { db, currency, lang, can, session } = useStore();
   const t = useT();
   const [filter, setFilter] = useState<FilterState>({
     ...EMPTY_FILTER,
@@ -991,6 +1278,7 @@ export function Reports() {
     to: `${currentPeriod(db)}-28`,
   });
   const { from, to } = filter;
+  const [sort, setSort] = useState<PlaceSort>("total");
 
   // The report range runs through the same engine as the transaction list, so a
   // number on this screen and the rows behind it cannot disagree.
@@ -1004,91 +1292,174 @@ export function Reports() {
     return Array.from(map.entries()).map(([id, amount]) => ({ name: db.categories.find((c) => c.id === id)?.name ?? id, amount })).sort((a, b) => b.amount - a.amount);
   }, [rows, db.categories]);
 
-  function download() {
-    const blob = new Blob([toCsv(rows, db)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+  // Ikmat's list. The same period boundaries as the charts above, the same
+  // ledger the tests add up, so a shop total here is a number the reports tab
+  // already agrees with. Income is not a shop, so the merchant list reads the
+  // expense rows only, while the category totals keep both sides apart.
+  const shopRows = useMemo(() => {
+    const familyId = session?.familyId ?? db.families[0].id;
+    return ledgerOf(db, familyId).filter((r) => r.date >= from && r.date <= to);
+  }, [db, session, from, to]);
+  const places = useMemo(() => placeList(shopRows, sort), [shopRows, sort]);
+  const placeCategories = useMemo(() => categoryTotals(shopRows), [shopRows]);
+
+  function save(name: string, data: BlobPart, mime: string) {
+    const url = URL.createObjectURL(new Blob([data], { type: mime }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `family-budget-${from}_${to}.csv`;
+    a.download = name;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function downloadXlsx() {
+    const bytes = writeWorkbook(placeSheets(places, placeCategories, currency));
+    // The packer hands back a view; a download wants its own buffer, so the
+    // bytes are copied before they go into the Blob.
+    save(`family-budget-${from}_${to}.xlsx`, bytes.slice().buffer, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  }
+
+  function download() {
+    save(`family-budget-${from}_${to}.csv`, toCsv(rows, db), "text/csv;charset=utf-8");
   }
 
   const set = (patch: Partial<FilterState>) => setFilter((prev) => ({ ...prev, ...patch }));
 
   return (
-    <Card title={t("reports_title")}>
-      <div className="filter-bar">
-        <Field label={t("filter_from")}>
-          <input type="date" value={from} onChange={(e) => set({ from: e.target.value })} />
-        </Field>
-        <Field label={t("filter_to")}>
-          <input type="date" value={to} onChange={(e) => set({ to: e.target.value })} />
-        </Field>
-        <Field label={t("filter_type")}>
-          <select value={filter.type} onChange={(e) => set({ type: e.target.value })}>
-            <option value="all">{t("all")}</option>
-            <option value="income">{t("income")}</option>
-            <option value="expense">{t("expense")}</option>
-          </select>
-        </Field>
-        <Field label={t("filter_category")}>
-          <select value={filter.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
-            <option value="all">{t("all")}</option>
-            {db.categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label={t("filter_member")}>
-          <select value={filter.memberId} onChange={(e) => set({ memberId: e.target.value })}>
-            <option value="all">{t("all")}</option>
-            {db.users.map((u) => (
-              <option key={u.id} value={u.id}>{u.fullName}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label={t("filter_budget")}>
-          <select value={filter.budgetState} onChange={(e) => set({ budgetState: e.target.value })}>
-            <option value="">{t("budget_all")}</option>
-            {(["over", "near", "under", "no_budget"] as BudgetState[]).map((s) => (
-              <option key={s} value={s}>{t(`budget_state_${s}`)}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label={t("filter_term")}>
-          <input type="search" value={filter.term} onChange={(e) => set({ term: e.target.value })} />
-        </Field>
-      </div>
-      <div className="stat-row">
-        <Stat label={t("total_income")} value={formatMoney(income, currency, lang)} tone="good" />
-        <Stat label={t("total_expense")} value={formatMoney(expense, currency, lang)} tone="bad" />
-        <Stat label={t("net_result")} value={formatMoney(income - expense, currency, lang)} tone={income - expense >= 0 ? "good" : "bad"} />
-        <Stat label={t("avg_daily")} value={formatMoney(expense / days, currency, lang)} tone="neutral" />
-        <Stat label={t("top_category")} value={byCat[0]?.name ?? "—"} tone="neutral" />
-      </div>
-      <ul className="bar-list">
-        {byCat.map((c) => (
-          <li key={c.name}>
-            <div className="bar-head">
-              <span className="bar-name">{c.name}</span>
-              <span className="bar-value">{formatMoney(c.amount, currency, lang)}</span>
-            </div>
-            <div className="track">
-              <div className="fill" style={{ width: `${(c.amount / Math.max(byCat[0]?.amount ?? 1, 1)) * 100}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
-      <div className="modal-foot">
-        <span className="muted small">{rows.length} {t("count_records")}</span>
-        {can("exportData") ? (
-          <Button variant="subtle" onClick={download}>{t("export_csv")}</Button>
+    <div className="grid">
+      <Card title={t("reports_title")}>
+        <div className="filter-bar">
+          <Field label={t("filter_from")}>
+            <input type="date" value={from} onChange={(e) => set({ from: e.target.value })} />
+          </Field>
+          <Field label={t("filter_to")}>
+            <input type="date" value={to} onChange={(e) => set({ to: e.target.value })} />
+          </Field>
+          <Field label={t("filter_type")}>
+            <select value={filter.type} onChange={(e) => set({ type: e.target.value })}>
+              <option value="all">{t("all")}</option>
+              <option value="income">{t("income")}</option>
+              <option value="expense">{t("expense")}</option>
+            </select>
+          </Field>
+          <Field label={t("filter_category")}>
+            <select value={filter.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+              <option value="all">{t("all")}</option>
+              {db.categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("filter_member")}>
+            <select value={filter.memberId} onChange={(e) => set({ memberId: e.target.value })}>
+              <option value="all">{t("all")}</option>
+              {db.users.map((u) => (
+                <option key={u.id} value={u.id}>{u.fullName}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("filter_budget")}>
+            <select value={filter.budgetState} onChange={(e) => set({ budgetState: e.target.value })}>
+              <option value="">{t("budget_all")}</option>
+              {(["over", "near", "under", "no_budget"] as BudgetState[]).map((s) => (
+                <option key={s} value={s}>{t(`budget_state_${s}`)}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("filter_term")}>
+            <input type="search" value={filter.term} onChange={(e) => set({ term: e.target.value })} />
+          </Field>
+        </div>
+        <div className="stat-row">
+          <Stat label={t("total_income")} value={formatMoney(income, currency, lang)} tone="good" />
+          <Stat label={t("total_expense")} value={formatMoney(expense, currency, lang)} tone="bad" />
+          <Stat label={t("net_result")} value={formatMoney(income - expense, currency, lang)} tone={income - expense >= 0 ? "good" : "bad"} />
+          <Stat label={t("avg_daily")} value={formatMoney(expense / days, currency, lang)} tone="neutral" />
+          <Stat label={t("top_category")} value={byCat[0]?.name ?? "—"} tone="neutral" />
+        </div>
+        <ul className="bar-list">
+          {byCat.map((c) => (
+            <li key={c.name}>
+              <div className="bar-head">
+                <span className="bar-name">{c.name}</span>
+                <span className="bar-value">{formatMoney(c.amount, currency, lang)}</span>
+              </div>
+              <div className="track">
+                <div className="fill" style={{ width: `${(c.amount / Math.max(byCat[0]?.amount ?? 1, 1)) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="modal-foot">
+          <span className="muted small">{rows.length} {t("count_records")}</span>
+          {can("exportData") ? (
+            <>
+              <Button variant="subtle" onClick={download}>{t("export_csv")}</Button>
+              <Button variant="subtle" onClick={downloadXlsx}>{t("export_xlsx")}</Button>
+            </>
+          ) : (
+            <Badge tone="warn">{t("denied")}: {t("perm_exportData")}</Badge>
+          )}
+        </div>
+      </Card>
+
+      <Card
+        title={`${t("shops_title")} · ${from} → ${to}`}
+        actions={
+          <Field label={t("shops_sort")}>
+            <select value={sort} onChange={(e) => setSort(e.target.value as PlaceSort)}>
+              {(["total", "name", "visits", "recent"] as PlaceSort[]).map((s) => (
+                <option key={s} value={s}>{t(`shop_sort_${s}`)}</option>
+              ))}
+            </select>
+          </Field>
+        }
+      >
+        <p className="muted small">{t("shops_hint")} {t("shops_name_note")}</p>
+        {places.length === 0 ? (
+          <Empty text={t("shops_none")} />
         ) : (
-          <Badge tone="warn">{t("denied")}: {t("perm_exportData")}</Badge>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("shop_col_shop")}</th>
+                <th>{t("shop_col_total")}</th>
+                <th>{t("shop_col_visits")}</th>
+                <th>{t("shop_col_last")}</th>
+                <th>{t("shop_col_categories")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {places.slice(0, 25).map((p) => (
+                <tr key={p.name}>
+                  <td>{p.name}</td>
+                  <td>{formatMoney(p.total, currency, lang)}</td>
+                  <td>{p.visits}</td>
+                  <td>{p.lastDate}</td>
+                  <td>{p.categoryNames.join(" / ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
-      </div>
-    </Card>
+        {places.length > 25 && <p className="muted small">25 / {places.length}</p>}
+        <p className="sub-head">{t("category_totals")}</p>
+        <ul className="bar-list">
+          {placeCategories.map((c) => (
+            <li key={c.name}>
+              <div className="bar-head">
+                <span className="bar-name">{c.name}</span>
+                <span className="bar-value">{formatMoney(c.total, currency, lang)} · {Math.round(c.share * 100)}%</span>
+              </div>
+              <div className="track">
+                <div className="fill" style={{ width: `${Math.round(c.share * 100)}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">{t("export_xlsx_hint")}</p>
+      </Card>
+    </div>
   );
 }
 

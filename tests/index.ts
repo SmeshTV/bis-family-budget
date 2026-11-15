@@ -14,6 +14,10 @@ import "./filter_checklist";
 import "./duplicate_control";
 import "./bank_import";
 import "./registration_checks";
+import "./one_line";
+import "./xlsx_statements";
+import "./shops";
+import "./gamification";
 import { liveSuiteAvailable, registerLiveRlsTests } from "./rls_live";
 
 const wantLive = process.env.RUN_LIVE === "1" || process.argv.includes("live");
