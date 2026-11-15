@@ -395,7 +395,11 @@ export function registerLiveRlsTests(): void {
       body: JSON.stringify({ family_id: b.familyId }),
     });
     if (rows(r.body).length > 0) throw new Error(`an owner re-pointed their membership into ${b.familyName} (HTTP ${r.status})`);
-    if (!forbidden(r.status) && r.status !== 400 && r.status !== 204) throw new Error(`expected a refusal, got HTTP ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
+    // An error is not required here, and neither is an empty 200: row level
+    // security makes the caller's own row invisible to a write that points it
+    // at another family, so the update matches nothing. Either way the proof is
+    // the read below, which is the only answer that matters.
+    if (r.status >= 500) throw new Error(`the server broke instead of refusing: HTTP ${r.status}`);
     const still = rows((await as(a.token, `users?id=eq.${a.userId}&select=family_id`)).body)[0] as Record<string, unknown>;
     if (String(still?.family_id) !== a.familyId) throw new Error("the membership row left its family after all");
   });

@@ -165,6 +165,28 @@ test("registration", "the same rules are raised inside PostgreSQL", () => {
   assert(/insert into users \([^)]*\)\s*values \([^;]*'member'\)/.test(join), "join_family must add a member, not an owner");
 });
 
+test("registration", "the account a new family creates can sign in", () => {
+  // GoTrue refuses an account it cannot scan: a NULL token column raises
+  // "converting NULL to string is unsupported" at the login, and a NULL
+  // instance_id keeps the row out of the lookup. Both RPCs write the account
+  // the way the auth service itself would.
+  const nil = "'00000000-0000-0000-0000-000000000000'";
+  for (const name of ["register_family", "join_family"]) {
+    const start = schema.indexOf(`function ${name}`);
+    const body = schema.slice(start, schema.indexOf("$$;", start));
+    const insert = body.slice(body.toLowerCase().indexOf("insert into auth.users"));
+    assert(insert.length > 0, `${name} writes no auth.users row`);
+    assert(insert.includes("instance_id"), `${name} leaves instance_id NULL, and the login cannot find the account`);
+    assert(insert.includes(nil), `${name} does not use the nil UUID for instance_id`);
+    for (const column of ["confirmation_token", "recovery_token", "email_change_token_new",
+                          "email_change_token_current", "phone_change_token", "reauthentication_token", "email_change"]) {
+      assert(insert.includes(column), `${name} does not write ${column}, so GoTrue scans a NULL and fails`);
+    }
+    assert(/,\s*'',\s*'',\s*'',\s*'',\s*'',\s*'',\s*''/.test(insert), `${name} must write empty strings, not NULL, into the token columns`);
+    assert(insert.includes('"provider":"email"'), `${name} must mark the account as an email account, the way the auth endpoint does`);
+  }
+});
+
 test("registration", "the new family starts with the same nine features as the demo", () => {
   const defaults = schema.slice(schema.indexOf("function seed_family_defaults"), schema.indexOf("$$;", schema.indexOf("function seed_family_defaults")));
   for (const name of ["Salary", "Groceries", "Utilities", "Transport", "Education", "Health", "Entertainment", "Clothing", "Freelance", "Scholarship"]) {

@@ -11,20 +11,40 @@
 set search_path = public, extensions;
 create extension if not exists pgcrypto with schema extensions;
 
+-- A row written by hand must look like a row written by the auth service:
+-- instance_id is the nil UUID on every hosted project, and GoTrue reads the
+-- token columns as plain strings, so NULL in any of them turns a login into
+-- "Database error". Empty strings, and the ON UPDATE below repairs rows that
+-- were created before this script knew about them.
 insert into auth.users
-  (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  (id, aud, role, email, encrypted_password, email_confirmed_at, instance_id, email_change,
+   confirmation_token, recovery_token, email_change_token_new,
+   email_change_token_current, phone_change_token, reauthentication_token,
+   raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
-  ('14a8ccc0-dd26-25d5-f125-26a880a504fb', 'authenticated', 'authenticated', 'aigerim@family.kz', crypt('family2026', gen_salt('bf')), now(),
+  ('14a8ccc0-dd26-25d5-f125-26a880a504fb', 'authenticated', 'authenticated', 'aigerim@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+   '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Aigerim Serikkyzy"}', now(), now()),
-  ('7341fe3b-e808-0faf-2d9c-b6b27ba418f6', 'authenticated', 'authenticated', 'dias@family.kz', crypt('family2026', gen_salt('bf')), now(),
+  ('7341fe3b-e808-0faf-2d9c-b6b27ba418f6', 'authenticated', 'authenticated', 'dias@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+   '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Dias Almasov"}', now(), now()),
-  ('a3610dc2-9bbf-5652-8d40-7f191f925553', 'authenticated', 'authenticated', 'madina@family.kz', crypt('family2026', gen_salt('bf')), now(),
+  ('a3610dc2-9bbf-5652-8d40-7f191f925553', 'authenticated', 'authenticated', 'madina@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+   '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Madina Diaskyzy"}', now(), now()),
-  ('6c73efa6-02a9-cf41-ff08-0f44ed5e5d53', 'authenticated', 'authenticated', 'bekzat@family.kz', crypt('family2026', gen_salt('bf')), now(),
+  ('6c73efa6-02a9-cf41-ff08-0f44ed5e5d53', 'authenticated', 'authenticated', 'bekzat@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+   '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Bekzat Serikuly"}', now(), now())
 on conflict (id) do update
   set encrypted_password = excluded.encrypted_password,
       email_confirmed_at = coalesce(auth.users.email_confirmed_at, now()),
+      instance_id = excluded.instance_id,
+      email_change = '',
+      confirmation_token = '',
+      recovery_token = '',
+      email_change_token_new = '',
+      email_change_token_current = '',
+      phone_change_token = '',
+      reauthentication_token = '',
       updated_at = now();
 
 -- What the screen and the store must now agree on: one auth account per member

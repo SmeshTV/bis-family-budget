@@ -550,9 +550,22 @@ begin
       using errcode = '23505';
   end if;
 
-  insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
-  values (v_user_id, 'authenticated', 'authenticated', v_email,
-          crypt(p_password, gen_salt('bf')), now(), now(), now());
+  -- GoTrue scans the token columns into plain strings and looks the row up by
+  -- instance_id, so a NULL confirmation_token breaks the login with
+  -- "converting NULL to string is unsupported" and a NULL instance_id hides the
+  -- account completely. The metadata columns are what the auth endpoint writes,
+  -- so an account created here has to look exactly like one created there.
+  insert into auth.users (
+    id, aud, role, email, encrypted_password, email_confirmed_at, instance_id,
+    email_change, confirmation_token, recovery_token, email_change_token_new,
+    email_change_token_current, phone_change_token, reauthentication_token,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) values (
+    v_user_id, 'authenticated', 'authenticated', v_email,
+    crypt(p_password, gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+    '', '', '', '', '', '', '', '',
+    '{"provider":"email","providers":["email"]}', '{}', now(), now()
+  );
 
   insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
   values (gen_random_uuid(), v_user_id, v_user_id::text,
@@ -619,9 +632,22 @@ begin
       using errcode = '22023';
   end if;
 
-  insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
-  values (v_user_id, 'authenticated', 'authenticated', v_email,
-          crypt(p_password, gen_salt('bf')), now(), now(), now());
+  -- GoTrue scans the token columns into plain strings and looks the row up by
+  -- instance_id, so a NULL confirmation_token breaks the login with
+  -- "converting NULL to string is unsupported" and a NULL instance_id hides the
+  -- account completely. The metadata columns are what the auth endpoint writes,
+  -- so an account created here has to look exactly like one created there.
+  insert into auth.users (
+    id, aud, role, email, encrypted_password, email_confirmed_at, instance_id,
+    email_change, confirmation_token, recovery_token, email_change_token_new,
+    email_change_token_current, phone_change_token, reauthentication_token,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) values (
+    v_user_id, 'authenticated', 'authenticated', v_email,
+    crypt(p_password, gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+    '', '', '', '', '', '', '', '',
+    '{"provider":"email","providers":["email"]}', '{}', now(), now()
+  );
 
   insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
   values (gen_random_uuid(), v_user_id, v_user_id::text,
