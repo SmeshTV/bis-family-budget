@@ -1,10 +1,12 @@
 /*
- * The numbers quoted in docs/checklist_filter_search_budget.md and
- * docs/bank_import_analysis.md, printed from the real demo dataset instead of
- * typed by hand. Run it with:
+ * The numbers quoted in docs/checklist_filter_search_budget.md,
+ * docs/bank_import_analysis.md and docs/Task12_each_member_did_EN_RU.md,
+ * printed from the real demo dataset instead of typed by hand. Run it with:
  *
  *   npx esbuild scripts/stats.ts --bundle --format=esm --platform=node --outfile=.build/stats.mjs
  *   node .build/stats.mjs
+ *
+ * or, simpler, `npm run docs:stats`.
  */
 import { buildSeedDb } from "../src/seed";
 import {
@@ -18,6 +20,10 @@ import {
 import { parseBankStatement, suggestMapping } from "../src/import";
 import { KASPI_CSV, HALYK_CSV, FREEDOM_CSV, GENERIC_CSV } from "../src/samples";
 import { dedupePlan } from "../src/dedupe";
+import { parseLines, draftIsComplete, type OneLineContext } from "../src/oneLine";
+import { statementFileKind, statementTextFromBytes, textToGrid, writeWorkbook } from "../src/xlsx";
+import { categoryTotals, ledgerOf, placeList } from "../src/shops";
+import { activityFor, badgesFor, bestStreak, budgetOutcomes, familyGoal, leaderboard, streakOn, totalPoints } from "../src/gamify";
 
 const db = buildSeedDb();
 const all = db.transactions;
@@ -107,3 +113,85 @@ const asTx = kaspi.rows.map((r, i) => ({
 const plan = dedupePlan(asTx);
 console.log(`kaspi file rows=${kaspi.rows.length} groups=${plan.groups.length} drop=${plan.drop.length} overstatement=${plan.overstatement}`);
 console.log(`clean ledger groups=${dedupePlan(all).groups.length}`);
+
+/* ------------------------------------------------------------------ this week */
+
+const FAMILY = db.families[0].id;
+const CURRENCY = db.families[0].currency;
+const catName = (id: string | null) => db.categories.find((c) => c.id === id)?.name ?? "-";
+const accName = (id: string | null) => db.accounts.find((a) => a.id === id)?.name ?? "-";
+
+console.log("\n--- one line per movement");
+const lineCtx: OneLineContext = {
+  categories: db.categories,
+  accounts: db.accounts,
+  today: "2026-11-12",
+  defaultAccountId: db.accounts.find((a) => a.name === "Cash wallet")!.id,
+};
+const lines = [
+  "12.11 4200 продукты каспи weekly shopping",
+  "today 1200 taxi",
+  "05/11 +280000 зарплата",
+  "monday 3500 аптека",
+  "кофе",
+];
+for (const line of parseLines(lines.join("\n"), lineCtx)) {
+  console.log(
+    `${line.raw.padEnd(38)} ${line.date} ${line.type === "expense" ? "-" : "+"}${String(line.amount ?? "?").padEnd(8)} ` +
+      `${catName(line.categoryId).padEnd(14)} ${accName(line.accountId).padEnd(15)} ` +
+      `${draftIsComplete(line) ? "complete" : "missing: " + line.missing.join(",")}`,
+  );
+}
+console.log(`lines typed=${lines.length} complete=${parseLines(lines.join("\n"), lineCtx).filter(draftIsComplete).length}`);
+
+console.log("\n--- statements as spreadsheets");
+const grid = textToGrid(KASPI_CSV);
+const bytes = writeWorkbook([{ name: "Kaspi Gold", rows: grid }]);
+const back = statementTextFromBytes(bytes, "kaspi-statement.xlsx");
+const fromXlsx = parseBankStatement(back.text);
+const kaspiTotal = kaspi.rows.reduce((s, r) => s + (r.direction === "expense" ? r.amount : 0), 0);
+const xlsxTotal = fromXlsx.rows.reduce((s, r) => s + (r.direction === "expense" ? r.amount : 0), 0);
+console.log(`kaspi csv rows=${kaspi.rows.length} total=${kaspiTotal.toFixed(2)} | same file as .xlsx bytes=${bytes.length} rows=${fromXlsx.rows.length} total=${xlsxTotal.toFixed(2)} identical=${kaspiTotal === xlsxTotal && kaspi.rows.length === fromXlsx.rows.length}`);
+console.log(`problems reading that workbook: ${back.problems.length}`);
+const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0]);
+console.log(`legacy .xls kind=${statementFileKind("bank.xls", ole2)} (refused with an instruction, never guessed)`);
+
+console.log("\n--- shops, from the same ledger the reports use");
+const ledger = ledgerOf(db, FAMILY);
+const places = placeList(ledger);
+const shopSpend = places.reduce((s, p) => s + p.total, 0);
+const ledgerSpend = ledger.filter((r) => r.type === "expense").reduce((s, r) => s + r.amount, 0);
+console.log(`movements in the ledger=${ledger.length} distinct shops=${places.length} shop_total=${shopSpend.toFixed(2)} ledger_expense=${ledgerSpend.toFixed(2)} equal=${shopSpend === ledgerSpend}`);
+for (const p of places.slice(0, 5)) {
+  console.log(`${p.name.padEnd(22)} ${CURRENCY} ${p.total.toFixed(0).padStart(8)} visits=${String(p.visits).padStart(2)} last=${p.lastDate} categories=${p.categoryNames.join(",")}`);
+}
+const cats = categoryTotals(ledger);
+console.log(`categories in the list=${cats.length}`);
+for (const c of cats.slice(0, 3)) console.log(`${c.name.padEnd(22)} share=${(c.share * 100).toFixed(1)}% total=${c.total.toFixed(2)}`);
+
+console.log("\n--- gamification on the demo ledger");
+const TODAY = "2026-11-16";
+const PERIOD = "2026-11";
+const board = leaderboard(db, TODAY, PERIOD, "ru", FAMILY);
+const outcomes = budgetOutcomes(db, PERIOD, FAMILY);
+const kept = outcomes.filter((o) => o.kept).length;
+console.log(`budgets for ${PERIOD}=${outcomes.length} kept=${kept} over=${outcomes.length - kept} discipline bonus=${kept * 25} points, the same for every member`);
+for (const row of board) {
+  const days = activityFor(db, row.userId);
+  console.log(
+    `${row.name.padEnd(20)} points=${String(row.points).padStart(4)} movements=${String(row.movements).padStart(3)} ` +
+      `active_days=${String(row.activeDays).padStart(2)} best_streak=${String(row.bestStreak).padStart(2)} ` +
+      `streak_today=${String(streakOn(days, TODAY)).padStart(2)} badges=${row.badges.filter((b) => b.earned).length}/${row.badges.length}`,
+  );
+}
+const owner = db.users.find((u) => u.role === "owner")!;
+const ownerDays = activityFor(db, owner.id);
+console.log(`owner activity: ${ownerDays.length} days written, ${totalPoints(ownerDays)} points from recording alone, longest run ${bestStreak(ownerDays)} days`);
+console.log(`badges a member can earn=${badgesFor({ movements: 35, streak: 0, bestStreak: 8, activeDays: 27, budgetKept: kept, budgetsTotal: outcomes.length, periodsCovered: 6, imported: 11 }, "ru").length}`);
+const goal = familyGoal(db, PERIOD, undefined, FAMILY);
+console.log(`${PERIOD}: income-spent saved=${goal.saved} target=${goal.target} reached=${goal.reached} (no goal typed, so nothing is called a success)`);
+
+console.log("\n--- one household cannot see another");
+console.log(`board for this device=${board.length} members, board asked for a family that is not here=${leaderboard(db, TODAY, PERIOD, "ru", "fam_does_not_exist").length}`);
+console.log(`shops of a second family on the same database=${ledgerOf(db, "fam_does_not_exist").length} rows`);
+console.log(`budget limits measured for the wrong family=${budgetOutcomes(db, PERIOD, "fam_does_not_exist").length}`);
