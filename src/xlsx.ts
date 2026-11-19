@@ -252,11 +252,37 @@ function stripBom(bytes: Uint8Array): Uint8Array {
   return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.slice(3) : bytes;
 }
 
-/** Plain text into a grid, splitting on tabs when the file uses them. */
+/**
+ * Which character separates the columns. A bank prints a prose title above its
+ * table, and that title often carries a comma while the table itself runs on
+ * semicolons, so looking at the first line alone picks the wrong separator and
+ * the whole file arrives as one column. Instead every candidate is tried on
+ * every line, and the one that splits the most lines into the same number of
+ * cells wins.
+ */
+function sniffDelimiter(lines: string[]): string {
+  let best = ",";
+  let bestScore = -1;
+  let bestColumns = 1;
+  for (const candidate of ["\t", ";", ","]) {
+    const counts = lines.filter((line) => line.length > 0).map((line) => splitLine(line, candidate).length);
+    const columns = Math.max(0, ...counts);
+    if (columns < 2) continue;
+    const score = counts.filter((count) => count === columns).length;
+    if (score > bestScore || (score === bestScore && columns > bestColumns)) {
+      best = candidate;
+      bestScore = score;
+      bestColumns = columns;
+    }
+  }
+  return best;
+}
+
+/** Plain text into a grid, on whichever separator the text actually uses. */
 export function textToGrid(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const lines = clean.split("\n");
-  const delimiter = (lines[0] ?? "").includes("\t") ? "\t" : ",";
+  const delimiter = sniffDelimiter(lines);
   return lines.map((line) => splitLine(line, delimiter));
 }
 

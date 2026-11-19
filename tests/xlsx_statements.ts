@@ -25,6 +25,7 @@ import {
   sheetToText,
   statementFileKind,
   statementTextFromBytes,
+  textToGrid,
   workbookToCsv,
   workbookToText,
   writeWorkbook,
@@ -361,6 +362,25 @@ test("xlsx", "the identical statement as CSV and as XLSX gives the same totals",
 });
 
 /* ------------------------------------------------------------------- writer */
+
+test("xlsx", "a semicolon table under a comma title still splits into columns", () => {
+  const text = [
+    "Halyk Bank,выписка по счёту HK0123456789",
+    "Дата операции;Описание;Дебет;Кредит;Баланс",
+    "04.10.2026;Магнум Cash&Market;31 640;;1 177 160",
+    "09.10.2026;Зачисление пенсии;;125 000;1 267 160",
+  ].join("\n");
+  const grid = textToGrid(text);
+  assertEqual(grid[1].length, 5, "the header line has five columns");
+  assertEqual(grid[2].length, 5, "so does the row under it");
+  const back = statementTextFromBytes(writeWorkbook([{ name: "Отчёт", rows: grid }]), "halyk.xlsx");
+  const read = analyzeBankImport(back.text, db, importCtx);
+  assertEqual(read.problems.length + back.problems.length, 0, "nothing had to be guessed about this file");
+  assertEqual(read.format, "halyk", "the workbook is still the same bank format");
+  assertEqual(read.rows.length, 2, "both movements survived the trip through the package");
+  assertEqual(read.rows[0].source.amount, 31_640, "the debit amount is a number, not prose");
+  assertEqual(read.rows[1].source.direction, "income", "the empty debit column still reads as money in");
+});
 
 test("xlsx", "the writer produces a package the reader opens unchanged", () => {
   const sheets: Sheet[] = [
