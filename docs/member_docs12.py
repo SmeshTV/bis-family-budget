@@ -31,13 +31,13 @@ CELLS = [
 ]
 
 COMMON_FACTS = [
-    "npm test: 166 passed, 0 failed. npm run test:live: 185 passed, 0 failed, the same 166 plus 19 "
+    "npm test: 167 passed, 0 failed. npm run test:live: 186 passed, 0 failed, the same 167 plus 19 "
     "checks that run against the real Supabase PostgreSQL project.",
-    "npm run lint: 7 warnings, 0 errors. npm run build: one JavaScript file of 390.19 kB, "
-    "122.06 kB gzipped, one CSS file of 14.63 kB, 3.72 kB gzipped.",
+    "npm run lint: 7 warnings, 0 errors. npm run build: one JavaScript file of 390.39 kB, "
+    "122.14 kB gzipped, one CSS file of 14.63 kB, 3.72 kB gzipped.",
     "Live on two hosts: https://kbtu-family-budget.netlify.app and "
     "https://family-budget.infinityfreeapp.com. Repo: https://github.com/SmeshTV/bis-family-budget, "
-    "commit 0af02a7.",
+    "commit 0af02a7, plus cecd14d which teaches the reader to sniff the real column separator.",
     "The demo ledger is 84 movements, 68 expenses and 16 income, 25 distinct shops, "
     "7 budgets for 2026-11, all 7 inside their limit, KZT 561 000 saved in 2026-11.",
     "Every number quoted in these documents comes from `npm run docs:stats`, which prints it from "
@@ -207,7 +207,7 @@ SPECS = [
              "имя нормализуется, поэтому один магазин — одно имя, как бы его ни напечатал банк, цифры и "
              "одиночные буквы именем не становятся, русское или казахское название остаётся в своём алфавите, "
              "приход в список не попадает, и всё построено на ledgerOf — том же журнале, что и отчёты."),
-            ("tests/xlsx_statements.ts, 18 cases, and tests/shops.ts, 16 cases, all green. npm run docs:stats: "
+            ("tests/xlsx_statements.ts, 19 cases, and tests/shops.ts, 16 cases, all green. npm run docs:stats: "
              "the Kaspi statement is 11 rows and KZT 185 930.00 as CSV, and the identical file as a real .xlsx "
              "is 2 412 bytes, 11 rows, KZT 185 930.00, identical=true, 0 problems. On the demo ledger: 84 "
              "movements, 25 distinct shops, shop total 1 598 300.00 equals the expense total of the ledger to "
@@ -219,7 +219,7 @@ SPECS = [
              "«new / duplicate / needs a category / unreadable: 3 / 0 / 0 / 0», then «3 movements saved», and "
              "the same upload a second time answered 0 new, 3 already recorded; the XLSX export button produced "
              "a 3 886 byte file with the spreadsheet MIME type. Sections 3 of docs/Task12_each_member_did_EN_RU.md.",
-             "tests/xlsx_statements.ts, 18 кейсов, и tests/shops.ts, 16 кейсов, все зелёные. npm run docs:stats: "
+             "tests/xlsx_statements.ts, 19 кейсов, и tests/shops.ts, 16 кейсов, все зелёные. npm run docs:stats: "
              "выписка Kaspi — 11 строк и 185 930.00 KZT в CSV, тот же файл как настоящий .xlsx — 2 412 байта, 11 "
              "строк, 185 930.00 KZT, identical=true, 0 проблем. На демо-базе: 84 движения, 25 разных магазинов, "
              "сумма по магазинам 1 598 300.00 совпадает с суммой расходов до тиына, equal=true. Первые пятеро: "
@@ -372,18 +372,18 @@ SPECS = [
              "sign-in from family-budget.infinityfreeapp.com reached "
              "https://bczpcuwphnpxragwpgga.supabase.co/auth/v1/token?grant_type=password and came back HTTP 400 for "
              "a wrong password, so Supabase Auth answers this origin and there is no CORS wall. Tests: "
-             "tests/registration_checks.ts, 21 cases; npm test 166 passed, 0 failed; npm run test:live 185 passed, "
-             "0 failed; npm run lint 7 warnings, 0 errors; npm run build one JS file of 390.19 kB, 122.06 kB "
-             "gzipped. The repository is pushed to main at commit 0af02a7. Section 5 of "
+             "tests/registration_checks.ts, 21 cases; npm test 167 passed, 0 failed; npm run test:live 186 passed, "
+             "0 failed; npm run lint 7 warnings, 0 errors; npm run build one JS file of 390.39 kB, 122.14 kB "
+             "gzipped. The repository is pushed to main at commits 0af02a7 and cecd14d. Section 5 of "
              "docs/Task12_each_member_did_EN_RU.md.",
              "Оба хоста открыты в настоящем браузере: приложение рисуется, блок геймификации рисуется, консоль "
              "пустая. Вопрос про чужой источник для второго хоста закрыт доказательством: вход с "
              "family-budget.infinityfreeapp.com дошёл до "
              "https://bczpcuwphnpxragwpgga.supabase.co/auth/v1/token?grant_type=password и вернул HTTP 400 на "
              "неверный пароль, то есть Supabase Auth этому источнику отвечает и CORS-стены нет. Тесты: "
-             "tests/registration_checks.ts, 21 кейс; npm test — 166 пройдено, 0 падений; npm run test:live — 185 "
-             "пройдено, 0 падений; npm run lint — 7 предупреждений, 0 ошибок; npm run build — один JS-файл 390.19 "
-             "kB, 122.06 kB в gzip. Репозиторий отправлен в main на коммите 0af02a7. Раздел 5 в "
+             "tests/registration_checks.ts, 21 кейс; npm test — 167 пройдено, 0 падений; npm run test:live — 186 "
+             "пройдено, 0 падений; npm run lint — 7 предупреждений, 0 ошибок; npm run build — один JS-файл 390.39 "
+             "kB, 122.14 kB в gzip. Репозиторий отправлен в main на коммитах 0af02a7 и cecd14d. Раздел 5 в "
              "docs/Task12_each_member_did_EN_RU.md."),
             ("Watch the DNS of the new InfinityFree domain and confirm the second link from a phone on mobile "
              "data before Thursday; the host itself warns that a brand-new domain can take up to 72 hours to be "
