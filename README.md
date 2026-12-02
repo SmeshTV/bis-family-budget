@@ -14,10 +14,10 @@ Every member commits from their own account.
 
 | Student ID | GitHub username | My contribution (what I own in this repository) |
 | --- | --- | --- |
-| 24B031623 | _fill-in_ | Gamification: points, streaks, badges, leaderboard, family goal, shareable period summary (`src/gamify.ts`, `tests/gamification.ts`) |
-| 24B031671 | _fill-in_ | One-line entry and smart hints: the sentence parser and history-based suggestions (`src/oneLine.ts`, `src/hints.ts`, `tests/one_line.ts`, `tests/smart_hints.ts`) |
-| 24B031816 | _fill-in_ | Bank statements CSV/XLSX, shop lists, category memory, manual category choice, overspend warning (`src/xlsx.ts`, `src/shops.ts`, `src/categoryMemory.ts`, `src/overspend.ts`) |
-| 24B031594 | _fill-in_ | Cross-family protection and onboarding: RLS design, family scope guards, invite-code joining, password recovery (`supabase/schema.sql`, `src/access.ts`, `tests/rls_live.ts`, `src/remote.ts`) |
+| 24B031623 | `AiganymAlikhan` | Gamification: points, streaks, badges, leaderboard, family goal, shareable period summary (`src/gamify.ts`, `tests/gamification.ts`) |
+| 24B031671 | `Almansur077` | One-line entry and smart hints: the sentence parser and history-based suggestions (`src/oneLine.ts`, `src/hints.ts`, `tests/one_line.ts`, `tests/smart_hints.ts`) |
+| 24B031816 | `Ikmatsamal` | Bank statements CSV/XLSX, shop lists, category memory, manual category choice, overspend warning (`src/xlsx.ts`, `src/shops.ts`, `src/categoryMemory.ts`, `src/overspend.ts`) |
+| 24B031594 | `naaupoakamai` | Cross-family protection and onboarding: RLS design, family scope guards, invite-code joining, password recovery (`supabase/schema.sql`, `src/access.ts`, `tests/rls_live.ts`, `src/remote.ts`) |
 | 24B031935 | `SmeshTV` | Registration checks, deployment (Netlify, InfinityFree, Supabase), personal statistics, activity tracking and retention warning (`src/register.ts`, `src/personalStats.ts`, `src/activity.ts`) |
 
 ## What the system does
