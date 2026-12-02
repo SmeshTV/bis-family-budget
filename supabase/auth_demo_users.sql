@@ -7,6 +7,10 @@
 -- moment a token is issued, and the household opens with its own movements.
 --
 -- Re-runnable: an existing account only gets its password reset, never duplicated.
+--
+-- The end-term rules keep passwords out of the repository, so REPLACE_WITH_CLASSROOM_PASSWORD
+-- stands in for the shared demo password: swap it for the value handed out in the
+-- course chat before running this script.
 
 set search_path = public, extensions;
 create extension if not exists pgcrypto with schema extensions;
@@ -22,16 +26,16 @@ insert into auth.users
    email_change_token_current, phone_change_token, reauthentication_token,
    raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
-  ('14a8ccc0-dd26-25d5-f125-26a880a504fb', 'authenticated', 'authenticated', 'aigerim@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+  ('14a8ccc0-dd26-25d5-f125-26a880a504fb', 'authenticated', 'authenticated', 'aigerim@family.kz', crypt('REPLACE_WITH_CLASSROOM_PASSWORD', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
    '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Aigerim Serikkyzy"}', now(), now()),
-  ('7341fe3b-e808-0faf-2d9c-b6b27ba418f6', 'authenticated', 'authenticated', 'dias@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+  ('7341fe3b-e808-0faf-2d9c-b6b27ba418f6', 'authenticated', 'authenticated', 'dias@family.kz', crypt('REPLACE_WITH_CLASSROOM_PASSWORD', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
    '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Dias Almasov"}', now(), now()),
-  ('a3610dc2-9bbf-5652-8d40-7f191f925553', 'authenticated', 'authenticated', 'madina@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+  ('a3610dc2-9bbf-5652-8d40-7f191f925553', 'authenticated', 'authenticated', 'madina@family.kz', crypt('REPLACE_WITH_CLASSROOM_PASSWORD', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
    '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Madina Diaskyzy"}', now(), now()),
-  ('6c73efa6-02a9-cf41-ff08-0f44ed5e5d53', 'authenticated', 'authenticated', 'bekzat@family.kz', crypt('family2026', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
+  ('6c73efa6-02a9-cf41-ff08-0f44ed5e5d53', 'authenticated', 'authenticated', 'bekzat@family.kz', crypt('REPLACE_WITH_CLASSROOM_PASSWORD', gen_salt('bf')), now(), '00000000-0000-0000-0000-000000000000',
    '', '', '', '', '', '', '',
    '{"provider":"email","providers":["email"]}', '{"full_name":"Bekzat Serikuly"}', now(), now())
 on conflict (id) do update

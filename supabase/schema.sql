@@ -470,6 +470,25 @@ language sql stable security definer set search_path = public as $$
   select id from families where invite_code = upper(trim(p_code))
 $$;
 
+-- The registration card for a new device. The code is only a household name;
+-- this returns no member emails, transactions or other protected rows.
+create or replace function invite_family(p_code text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'family_id', f.id,
+    'name', f.name,
+    'invite_code', f.invite_code,
+    'currency', f.currency,
+    'created_at', f.created_at,
+    'member_count', count(u.id),
+    'has_owner', coalesce(bool_or(u.role = 'owner'), false)
+  )
+  from families f
+  left join users u on u.family_id = f.id
+  where f.invite_code = upper(trim(coalesce(p_code, '')))
+  group by f.id;
+$$;
+
 -- The starting point of a brand new household: the same ten categories, four
 -- accounts and six tags the offline demo opens with, so a family that registers
 -- in the browser and a family that registers in the cloud start equal.
@@ -626,6 +645,10 @@ begin
     raise exception 'registration_rejected: that address already belongs to a member'
       using errcode = '23505';
   end if;
+  if not exists (select 1 from users where family_id = v_family and role = 'owner') then
+    raise exception 'registration_rejected: the household has no owner yet'
+      using errcode = '22023';
+  end if;
   select count(*) into v_members from users where family_id = v_family;
   if v_members >= 10 then
     raise exception 'registration_rejected: a household holds ten members at most'
@@ -660,7 +683,7 @@ begin
   insert into user_preferences (user_id, language, monthly_reminder_day) values (v_user_id, 'en', 10);
 
   return jsonb_build_object('family_id', v_family, 'user_id', v_user_id,
-                            'email', v_email::text, 'role', 'member');
+                            'invite_code', v_code, 'email', v_email::text, 'role', 'member');
 end;
 $$;
 
@@ -712,6 +735,7 @@ $$;
 
 grant execute on function email_is_taken(text)                       to anon, authenticated;
 grant execute on function family_by_invite_code(text)                to anon, authenticated;
+grant execute on function invite_family(text)                        to anon, authenticated;
 grant execute on function seed_family_defaults(uuid)                 to authenticated;
 grant execute on function register_family(text, text, text, text, text) to anon, authenticated;
 grant execute on function join_family(text, text, text, text)        to anon, authenticated;

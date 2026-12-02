@@ -88,10 +88,10 @@ SQL editor → Run, поэтому `import_movements()`, `email_is_taken()` и `
 
 Три входа, три роли, один экран «Операции»:
 
-- `bekzat@family.kz` / `family2026` (viewer): рисуются четыре вкладки, «Админ» отсутствует,
+- `bekzat@family.kz` / the classroom password from the course chat (viewer): рисуются четыре вкладки, «Админ» отсутствует,
   вместо кнопки добавления — бейдж «Вы не можете: Вносить операции», кнопки «Загрузить выписку» нет.
-- `madina@family.kz` / `family2026` (member): движение добавляется, удаление недоступно, «Админа» нет.
-- `aigerim@family.kz` / `family2026` (owner): «Админ» → «Что может каждая роль» — матрица 4 × 9
+- `madina@family.kz` / the classroom password from the course chat (member): движение добавляется, удаление недоступно, «Админа» нет.
+- `aigerim@family.kz` / the classroom password from the course chat (owner): «Админ» → «Что может каждая роль» — матрица 4 × 9
   и строка `owner = 9 · admin = 9 · member = 4 · viewer = 1`.
 
 Дальше ответить на возможный вопрос «а если обойти интерфейс и послать запрос в базу»: ровно для

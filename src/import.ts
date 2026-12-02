@@ -415,44 +415,69 @@ export function analyzeBankImport(
   forcedFormat?: BankFormat,
 ): ImportPreview {
   const parsed = parseBankStatement(text, forcedFormat);
+  const rows: ImportRow[] = parsed.rows.map((source) => {
+    const suggestion = suggestMapping({ ...source }, db, parsed.format);
+    return { source, suggestion, status: "new", importKey: "", note: suggestion.reason };
+  });
+
+  return finishPreview({ format: parsed.format, rows, counts: emptyCounts(), totals: emptyTotals(), problems: parsed.problems }, db, ctx.familyId);
+}
+
+function emptyCounts(): Record<RowStatus, number> {
+  return { new: 0, duplicate: 0, invalid: 0, needs_category: 0 };
+}
+
+function emptyTotals(): ImportPreview["totals"] {
+  return { newAmount: 0, duplicateAmount: 0, rows: 0 };
+}
+
+/** Recompute every status after a choice, including duplicates inside the file. */
+function finishPreview(preview: ImportPreview, db: DB, familyId: string): ImportPreview {
   const seen = new Set<string>();
   const existing = new Set(
-    db.transactions.filter((t) => t.familyId === ctx.familyId).map((t) => t.importKey ?? fingerprint(t)),
+    db.transactions.filter((t) => t.familyId === familyId).map((t) => t.importKey ?? fingerprint(t)),
   );
-
-  const rows: ImportRow[] = parsed.rows.map((source) => {
-    const candidate = {
-      date: source.date,
-      type: source.direction,
-      amount: source.amount,
-      accountId: "",
-      description: source.description,
+  const rows = preview.rows.map((row) => {
+    const account = db.accounts.find((item) => item.id === row.suggestion.accountId);
+    const category = db.categories.find((item) => item.id === row.suggestion.categoryId && item.isActive && item.type === row.source.direction);
+    const suggestion = {
+      ...row.suggestion,
+      accountId: account?.id ?? "",
+      accountName: account?.name ?? "",
+      categoryId: category?.id ?? "",
+      categoryName: category?.name ?? "",
     };
-    const suggestion = suggestMapping({ ...source }, db, parsed.format);
-    candidate.accountId = suggestion.accountId;
-    const key = fingerprint(candidate);
+    const key = fingerprint({
+      date: row.source.date,
+      type: row.source.direction,
+      amount: row.source.amount,
+      accountId: suggestion.accountId,
+      description: row.source.description,
+    });
 
     let status: RowStatus = "new";
     let note = suggestion.reason;
-    if (!suggestion.categoryId) {
-      status = "needs_category";
-      note = "no_category_match";
+    if (!(row.source.amount > 0)) {
+      status = "invalid";
+      note = "zero_or_negative_amount";
+    } else if (!suggestion.accountId) {
+      status = "invalid";
+      note = "no_account_match";
     } else if (seen.has(key) || existing.has(key)) {
       status = "duplicate";
       note = "already_recorded";
-    } else if (!(source.amount > 0)) {
-      status = "invalid";
-      note = "zero_or_negative_amount";
+    } else if (!suggestion.categoryId) {
+      status = "needs_category";
+      note = "no_category_match";
     }
     seen.add(key);
-    return { source, suggestion, status, importKey: key, note };
+    return { ...row, suggestion, status, importKey: key, note };
   });
 
-  const counts: Record<RowStatus, number> = { new: 0, duplicate: 0, invalid: 0, needs_category: 0 };
+  const counts = emptyCounts();
   for (const row of rows) counts[row.status]++;
-
   return {
-    format: parsed.format,
+    ...preview,
     rows,
     counts,
     totals: {
@@ -460,8 +485,30 @@ export function analyzeBankImport(
       duplicateAmount: rows.filter((r) => r.status === "duplicate").reduce((s, r) => s + r.source.amount, 0),
       rows: rows.length,
     },
-    problems: parsed.problems,
   };
+}
+
+/**
+ * A manual category is the only thing this changes. Invalid, stale and foreign
+ * categories are refused; a duplicate never becomes a new row after selection.
+ */
+export function applyImportChoices(
+  preview: ImportPreview,
+  choices: Record<number, string>,
+  db: DB,
+  familyId: string,
+): ImportPreview {
+  const rows = preview.rows.map((row) => {
+    const categoryId = choices[row.source.line];
+    if (!categoryId) return row;
+    const category = db.categories.find((item) => item.id === categoryId && item.familyId === familyId && item.isActive && item.type === row.source.direction);
+    if (!category) return row;
+    return {
+      ...row,
+      suggestion: { ...row.suggestion, categoryId: category.id, categoryName: category.name, confident: false, reason: "manual_category" },
+    };
+  });
+  return finishPreview({ ...preview, rows }, db, familyId);
 }
 
 /**

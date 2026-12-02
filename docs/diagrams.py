@@ -186,7 +186,7 @@ def use_cases():
     fig.patch.set_facecolor("#f8fafc")
 
     ax.text(0.2, 8.35, "Family Budget Tracker - use-case diagram", fontsize=15, fontweight="bold", color=INK)
-    ax.text(0.2, 8.02, "4 role actors, 11 use cases, nested roles Viewer < Member < Admin < Owner, one included database step",
+    ax.text(0.2, 8.02, "4 role actors, 13 use cases, nested roles Viewer < Member < Admin < Owner, external Supabase Auth and PostgreSQL steps",
             fontsize=10, color=MUTED)
 
     ax.add_patch(Rectangle((3.6, 0.25), 5.2, 7.35, facecolor="#ffffff", edgecolor="#cbd5e1", lw=1.4))
@@ -195,17 +195,19 @@ def use_cases():
     # Each use case is drawn on the least capable role that can perform it; every
     # stronger role inherits it through the generalisation arrows on the left.
     cases = [
-        ("Sign in and pick a role", 6.80, "Viewer"),
-        ("Switch interface language", 6.18, "Viewer"),
-        ("Search movements, categories, tags", 5.56, "Viewer"),
-        ("Track budget usage and read reports", 4.94, "Viewer"),
-        ("Filter a period and view the result", 4.32, "Viewer"),
-        ("Record income or expense", 3.70, "Member"),
-        ("Edit own movement", 3.08, "Member"),
-        ("Edit or delete any movement", 2.46, "Admin"),
-        ("Set and manage monthly limits", 1.84, "Admin"),
-        ("Manage members, categories, accounts", 1.22, "Admin"),
-        ("Export the whole family data as CSV", 0.60, "Owner"),
+        ("Sign in and pick a role", 7.00, "Viewer"),
+        ("Switch interface language", 6.46, "Viewer"),
+        ("Search movements, categories, tags", 5.92, "Viewer"),
+        ("Read reports and personal statistics", 5.38, "Viewer"),
+        ("Receive an overspend warning", 4.84, "Member"),
+        ("Record income or expense (one line)", 4.30, "Member"),
+        ("Edit or delete own movement", 3.76, "Member"),
+        ("Import a bank statement (CSV/XLSX)", 3.22, "Member"),
+        ("Set limits, edit any movement, manage lists", 2.68, "Admin"),
+        ("Track member activity, retire dormant data", 2.14, "Admin"),
+        ("Register or join a family by invite code", 1.60, "Owner"),
+        ("Recover or change a password", 1.06, "Owner"),
+        ("Export the whole family data", 0.56, "Owner"),
     ]
     for name, y, _ in cases:
         ax.add_patch(Ellipse((6.2, y), 4.4, 0.5, facecolor="#eef2ff", edgecolor=HEAD, lw=1.3, zorder=3))
@@ -233,11 +235,20 @@ def use_cases():
                                      color="#94a3b8", lw=1.0, zorder=1))
 
     # the database is an external actor: saving a movement includes writing the row
-    ax.add_patch(Ellipse((10.75, 3.70), 1.7, 1.0, facecolor="#fff7ed", edgecolor="#b45309", lw=1.3))
-    ax.text(10.75, 3.70, "PostgreSQL\n(Supabase)", ha="center", va="center", fontsize=8.6, color="#7c2d12")
-    ax.add_patch(FancyArrowPatch((8.45, 3.70), (9.85, 3.70), arrowstyle="-|>", mutation_scale=13,
+    ax.add_patch(Ellipse((10.75, 3.22), 1.7, 1.0, facecolor="#fff7ed", edgecolor="#b45309", lw=1.3))
+    ax.text(10.75, 3.22, "PostgreSQL\n(Supabase)", ha="center", va="center", fontsize=8.6, color="#7c2d12")
+    ax.add_patch(FancyArrowPatch((8.45, 3.22), (9.85, 3.22), arrowstyle="-|>", mutation_scale=13,
                                  color="#b45309", lw=1.2, linestyle="--"))
-    ax.text(9.15, 4.0, "<<include>>", fontsize=7.8, color="#b45309", ha="center")
+    ax.text(9.15, 3.52, "<<include>>", fontsize=7.8, color="#b45309", ha="center")
+
+    # the auth provider is the second external actor: recovery and sign-in end there
+    ax.add_patch(Ellipse((10.75, 1.35), 1.7, 0.9, facecolor="#f0fdfa", edgecolor="#0f766e", lw=1.3))
+    ax.text(10.75, 1.35, "Supabase Auth\n(GoTrue)", ha="center", va="center", fontsize=8.6, color="#134e4a")
+    ax.add_patch(FancyArrowPatch((8.45, 1.60), (9.95, 1.42), arrowstyle="-|>", mutation_scale=13,
+                                 color="#0f766e", lw=1.2, linestyle="--"))
+    ax.add_patch(FancyArrowPatch((8.45, 1.06), (9.95, 1.24), arrowstyle="-|>", mutation_scale=13,
+                                 color="#0f766e", lw=1.2, linestyle="--"))
+    ax.text(9.2, 1.9, "<<include>>", fontsize=7.8, color="#0f766e", ha="center")
 
     ax.text(0.2, 0.02,
             "A Viewer only reads. A Member also records its own movements. An Admin also edits, limits and manages the family. "

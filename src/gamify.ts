@@ -30,6 +30,7 @@
 import type { DB, Lang, Role } from "./types";
 import { can } from "./types";
 import { translate } from "./i18n";
+import { formatMoney } from "./selectors";
 
 export interface DayActivity {
   date: string;
@@ -325,4 +326,39 @@ export function saveGoal(familyId: string, amount: number): number {
     // A private window without storage still gets the goal for this session.
   }
   return value;
+}
+
+/* ------------------------------------------------------------ share summary */
+
+/**
+ * Alikhan's small follow-up: the family result is useful outside the app too.
+ * This turns the same scoreboard and the same period totals into one message a
+ * person can paste into their family chat. It writes nothing and sends nothing
+ * by itself, so copying it is always an explicit action.
+ */
+export function shareSummary(input: {
+  db: DB;
+  board: MemberScore[];
+  familyName: string;
+  period: string;
+  lang: Lang;
+  currency: string;
+}): string {
+  const { db, board, familyName, period, lang, currency } = input;
+  const rows = db.transactions.filter((t) => t.date.startsWith(period));
+  const income = rows.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+  const expense = rows.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+  const lines = [
+    `${translate(lang, "gam_share_title")} · ${period}`,
+    `${translate(lang, "family")}: ${familyName}`,
+    `${translate(lang, "total_income")}: ${formatMoney(income, currency, lang)}`,
+    `${translate(lang, "total_expense")}: ${formatMoney(expense, currency, lang)}`,
+    `${translate(lang, "net_result")}: ${formatMoney(income - expense, currency, lang)}`,
+    "",
+  ];
+  for (const [index, row] of board.entries()) {
+    lines.push(`${index + 1}. ${row.name}: ${row.points} ${translate(lang, "gam_points").toLowerCase()}, ${row.movements} ${translate(lang, "gam_movements")}, ${row.streak} ${translate(lang, "gam_days")}`);
+  }
+  lines.push("", "Family Budget Tracker · Team 4");
+  return lines.join("\n");
 }

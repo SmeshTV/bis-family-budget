@@ -30,11 +30,13 @@ dist-ssr
 
 # Coursework binaries and the packed single-file demo: both are produced from
 # the sources in this repository and are handed in through Teams, so they stay
-# out of the tree Netlify builds from.
+# out of the tree Netlify builds from. The diagrams under docs/img are NOT
+# ignored: the end-term checklist asks for the use-case and ER diagrams in the
+# repository itself.
 docs/*.docx
 docs/*.pptx
 docs/defence/
-docs/img/
+docs/defence13/
 FamilyBudgetTracker_offline_demo.html
 
 # Supabase CLI scratch: a version marker, not project data.

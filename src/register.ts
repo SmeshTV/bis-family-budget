@@ -38,6 +38,50 @@ export interface RegistrationCheck {
   ok: boolean;
 }
 
+/** The small, non-secret family card returned by the anonymous invite lookup. */
+export interface InviteFamily {
+  familyId: string;
+  name: string;
+  inviteCode: string;
+  currency: string;
+  createdAt: string;
+  memberCount: number;
+  hasOwner: boolean;
+}
+
+export function familyFromInvite(invite: InviteFamily): Family {
+  return {
+    id: invite.familyId,
+    name: invite.name,
+    inviteCode: invite.inviteCode,
+    currency: invite.currency,
+    createdAt: invite.createdAt,
+  };
+}
+
+/** Turns the observed PostgREST JSON shape into the card the screens use. */
+export function inviteFamilyFromResult(value: unknown): InviteFamily | null {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("reg_cloud_unavailable");
+  const row = value as Record<string, unknown>;
+  const text = (key: string): string => {
+    const item = row[key];
+    if (typeof item !== "string" || !item.trim()) throw new Error("reg_cloud_unavailable");
+    return item;
+  };
+  const memberCount = Number(row.member_count);
+  if (!Number.isInteger(memberCount) || memberCount < 0 || typeof row.has_owner !== "boolean") throw new Error("reg_cloud_unavailable");
+  return {
+    familyId: text("family_id"),
+    name: text("name"),
+    inviteCode: normaliseInviteCode(text("invite_code")),
+    currency: text("currency"),
+    createdAt: text("created_at"),
+    memberCount,
+    hasOwner: row.has_owner,
+  };
+}
+
 export const SUPPORTED_CURRENCIES = ["KZT", "USD", "EUR", "RUB"];
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_MEMBERS_PER_FAMILY = 10;
@@ -92,10 +136,20 @@ function check(key: string, message: string, ok: boolean): RegistrationCheck {
  * keystroke, so the person registering sees which requirement is still open
  * instead of getting one error after a failed submit.
  */
-export function checkRegistration(input: RegistrationInput, db: DB): RegistrationCheck[] {
+export function checkRegistration(
+  input: RegistrationInput,
+  db: DB,
+  confirmedInvite?: InviteFamily | null,
+): RegistrationCheck[] {
   const isNew = input.mode === "new_family";
-  const family = isNew ? undefined : familyForInvite(db, input.inviteCode);
+  const localFamily = isNew ? undefined : familyForInvite(db, input.inviteCode);
+  const invite = !isNew && confirmedInvite && normaliseInviteCode(confirmedInvite.inviteCode) === normaliseInviteCode(input.inviteCode)
+    ? confirmedInvite
+    : undefined;
+  const family = invite ? familyFromInvite(invite) : localFamily;
   const members = family ? db.users.filter((u) => u.familyId === family.id) : [];
+  const memberCount = invite?.memberCount ?? members.length;
+  const hasOwner = invite?.hasOwner ?? members.some((u) => u.role === "owner");
 
   const checks: RegistrationCheck[] = [
     check("name_required", "reg_name_required", input.fullName.trim().length >= 3),
@@ -122,8 +176,8 @@ export function checkRegistration(input: RegistrationInput, db: DB): Registratio
       check("invite_exists", "reg_invite_unknown", Boolean(family)),
     );
     checks.push(
-      check("member_limit", "reg_member_limit", Boolean(family) && members.length < MAX_MEMBERS_PER_FAMILY),
-      check("family_has_owner", "reg_owner_exists", members.some((u) => u.role === "owner")),
+      check("member_limit", "reg_member_limit", Boolean(family) && memberCount < MAX_MEMBERS_PER_FAMILY),
+      check("family_has_owner", "reg_owner_exists", Boolean(family) && hasOwner),
     );
   }
 

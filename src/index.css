@@ -241,6 +241,67 @@ ul {
   gap: 14px;
 }
 
+.member-flow {
+  margin: 4px 0 16px;
+}
+
+.member-flow-track {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(34, 48, 74, 0.7);
+}
+
+.member-flow-track span {
+  display: block;
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.member-flow-in {
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+}
+
+.member-flow-out {
+  background: var(--bad);
+}
+
+.member-flow-legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.member-flow-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.member-flow-legend strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  font-style: normal;
+}
+
+.flow-dot.in {
+  background: var(--accent);
+}
+
+.flow-dot.out {
+  background: var(--bad);
+}
+
 /* -------------------------------------------------------------------- card */
 
 .card {
@@ -375,6 +436,43 @@ ul {
 
 /* ------------------------------------------------------------------- bars */
 
+.category-visual {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+}
+
+.donut {
+  width: 150px;
+  height: 150px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.donut-hole {
+  width: 104px;
+  height: 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--panel);
+  text-align: center;
+}
+
+.donut-hole strong {
+  max-width: 92px;
+  font-size: 13px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
 .bar-list {
   display: flex;
   flex-direction: column;
@@ -492,6 +590,30 @@ ul {
 
 .table tbody tr:hover {
   background: rgba(34, 48, 74, 0.28);
+}
+
+.table-scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.import-table {
+  min-width: 790px;
+}
+
+.import-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+
+.import-category {
+  min-width: 150px;
+  max-width: 190px;
+  padding: 7px 9px;
 }
 
 .inline-num {
@@ -967,6 +1089,15 @@ select.mini {
 }
 
 @media (max-width: 720px) {
+  .category-visual {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .category-visual .bar-list {
+    width: 100%;
+  }
+
   .form-grid {
     grid-template-columns: 1fr;
   }
@@ -1158,6 +1289,20 @@ select.mini {
   gap: 5px;
 }
 
+.hint-row {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+
+.hint-row .chip {
+  border-style: dashed;
+}
+
 /* ------------------------------------------------------------- gamification */
 
 .sub-head {
@@ -1239,4 +1384,64 @@ select.mini {
 
 .table tr.me {
   background: rgba(52, 211, 153, 0.09);
+}
+
+/* Ikmat's overspend + Arman's activity warnings: one honest amber line. */
+.warn-chip {
+  margin: 4px 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.warn-chip.danger {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.12);
+}
+
+/* Ikmat's promise: the member's month split into its biggest category bars. */
+.member-cat-bars {
+  margin: 6px 0 16px;
+}
+
+.cat-bar-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 1.2fr) 3fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.cat-bar-row .cat-bar-name {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.cat-bar-row strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.cat-bar-row .track {
+  margin: 0;
+}
+
+/* Alikhan's badge bar animates in on mount, then rests at its width. */
+.badge-fill {
+  animation: badge-fill 0.55s ease-out both;
+  transform-origin: left center;
+}
+
+@keyframes badge-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-fill {
+    animation: none;
+  }
 }

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { useStore } from "./store";
 import { useT, Card, Button, Field, Badge, Modal, Empty } from "./ui";
-import { formatMoney, currentPeriod, periodList, totalsFor, spendingByCategory, budgetRows, monthlyTrend, tagIdsFor, search, toCsv, type SearchHit } from "./selectors";
+import { formatMoney, currentPeriod, periodList, totalsFor, spendingByCategory, budgetRows, monthlyTrend, tagIdsFor, search, toCsv, familyDb, type SearchHit } from "./selectors";
 import type { Account, PermissionKey, Recurrence, Role, Transaction, TxType } from "./types";
-import { can as canRole, PERMISSIONS, ROLES, permissionsOf } from "./types";
+import { can as canRole, PERMISSIONS, periodOf, ROLES, permissionsOf } from "./types";
 import type { ValidationErrors } from "./store";
 import { languageNames } from "./i18n";
 import type { Lang } from "./types";
@@ -22,14 +22,46 @@ import {
   type FilterPreset,
   type FilterState,
 } from "./filters";
-import { formatLabel, type ImportPreview } from "./import";
+import { applyImportChoices, formatLabel, type ImportPreview } from "./import";
+import { recallCategoryChoice, rememberCategoryChoice } from "./categoryMemory";
 import { SAMPLE_STATEMENTS } from "./samples";
 import { draftIsComplete, draftToTransaction, parseLines, type OneLineContext, type OneLineDraft } from "./oneLine";
+import { applySmartHint, hintsForDraft, type SmartHint } from "./hints";
 import { statementTextFromBytes, writeWorkbook } from "./xlsx";
 import { categoryTotals, ledgerOf, placeList, placeSheets, type PlaceSort } from "./shops";
-import { familyGoal, leaderboard, loadGoal, saveGoal, type MemberScore } from "./gamify";
-import { SUPPORTED_CURRENCIES, emptyRegistration, registrationOk, type RegistrationInput } from "./register";
+import { familyGoal, leaderboard, loadGoal, saveGoal, shareSummary, type MemberScore } from "./gamify";
+import { memberStatistics } from "./personalStats";
+import { importOverspendReport, overspendWarning, type OverspendWarning } from "./overspend";
+import { memberActivities, ACTIVITY_DELETE_DAYS, ACTIVITY_WARN_DAYS } from "./activity";
+import { SUPPORTED_CURRENCIES, emptyRegistration, normaliseInviteCode, registrationOk, type InviteFamily, type RegistrationInput } from "./register";
 import { remoteConfig } from "./remote";
+
+/* ------------------------------------------------- shared warning elements */
+
+/**
+ * Ikmat's warning line: the crossing is named before the movement exists,
+ * with the limit, the total it would reach, and how far over. It sits above
+ * Save in every entry path and blocks nothing.
+ */
+function OverspendChip({ warning, currency, lang }: { warning: OverspendWarning | null; currency: string; lang: Lang }) {
+  const t = useT();
+  if (!warning) return null;
+  return (
+    <p className="warn-chip" role="alert">
+      {t("os_will_exceed")}: <strong>{warning.categoryName}</strong> · {warning.period} ·{" "}
+      {formatMoney(warning.usedAfter, currency, lang)} / {formatMoney(warning.limit, currency, lang)} ·{" "}
+      {t("os_over_by")} {formatMoney(warning.overBy, currency, lang)}
+    </p>
+  );
+}
+
+/** A password sentence is a message key plus, when it failed, the server detail. */
+function pwMessage(t: (key: string) => string, message: string): string {
+  const [key, ...rest] = message.split(":");
+  const head = t(key.trim());
+  const tail = rest.join(":").trim();
+  return tail ? `${head}: ${tail}` : head;
+}
 
 /* ---------------------------------------------------------- register panel */
 
@@ -44,7 +76,7 @@ import { remoteConfig } from "./remote";
  * copy a prop into state.
  */
 function RegisterPanel({ seedCode }: { seedCode?: string }) {
-  const { db, register, registrationChecks, inviteCodeOf } = useStore();
+  const { db, register, registrationChecks, lookupInvite, inviteCodeOf } = useStore();
   const t = useT();
   const [open, setOpen] = useState(Boolean(seedCode));
   const [input, setInput] = useState<RegistrationInput>(() =>
@@ -52,9 +84,38 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
   );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [invite, setInvite] = useState<InviteFamily | null>(null);
+  const [lookup, setLookup] = useState<"idle" | "checking" | "found" | "unknown" | "error">("idle");
+  const [copiedCode, setCopiedCode] = useState(false);
+  const code = normaliseInviteCode(input.inviteCode);
 
-  const checks = registrationChecks(input);
-  const ready = registrationOk(checks);
+  useEffect(() => {
+    if (input.mode !== "join_family" || code.length < 3) {
+      setInvite(null);
+      setLookup("idle");
+      return;
+    }
+    let active = true;
+    setInvite(null);
+    setLookup("checking");
+    const timer = window.setTimeout(() => {
+      void lookupInvite(code).then((found) => {
+        if (!active) return;
+        setInvite(found);
+        setLookup(found ? "found" : "unknown");
+      }).catch(() => {
+        if (!active) return;
+        setLookup("error");
+      });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [input.mode, code, lookupInvite]);
+
+  const checks = registrationChecks(input, invite);
+  const ready = registrationOk(checks) && lookup !== "checking" && lookup !== "error";
   const knownCodes = db.families.map((f) => inviteCodeOf(f.id));
 
   function set<K extends keyof RegistrationInput>(key: K, value: RegistrationInput[K]) {
@@ -63,7 +124,7 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
 
   async function submit() {
     setBusy(true);
-    const res = await register(input);
+    const res = await register(input, invite);
     setBusy(false);
     setMessage(res.ok ? `${t(res.message)}${res.inviteCode ? ` · ${t("invite_code")}: ${res.inviteCode}` : ""}` : t(res.message));
     // A successful registration signs the person in, so the app leaves this
@@ -96,7 +157,7 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
           </Field>
         ) : (
           <Field label={t("reg_invite")}>
-            <input value={input.inviteCode} onChange={(e) => set("inviteCode", e.target.value)} placeholder={knownCodes[0] ?? "F0000"} />
+            <input value={input.inviteCode} onChange={(e) => set("inviteCode", e.target.value.toUpperCase())} placeholder={knownCodes[0] ?? "F0000"} />
           </Field>
         )}
         <Field label={t("name")}>
@@ -122,6 +183,29 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
         )}
       </div>
 
+      {input.mode === "join_family" && code.length >= 3 && (
+        <p className="muted small">
+          {lookup === "checking" && t("reg_invite_checking")}
+          {lookup === "unknown" && t("reg_invite_unknown")}
+          {lookup === "error" && t("reg_invite_lookup_failed")}
+          {lookup === "found" && invite && (
+            <>
+              {`${t("login_code_found")}: ${invite.name} · ${t("admin_members")}: ${invite.memberCount} / 10 · `}
+              <button
+                className="link-btn"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(invite.inviteCode);
+                  setCopiedCode(true);
+                }}
+              >
+                {t("copy_code")}
+              </button>
+              {copiedCode && ` ✓ ${t("copied")}`}
+            </>
+          )}
+        </p>
+      )}
+
       <p className="muted small">{t("reg_checklist")}</p>
       <ul className="check-list">
         {checks.map((c) => (
@@ -135,7 +219,7 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
       <div className="modal-foot">
         <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>{t("cancel")}</Button>
         <Button size="sm" onClick={() => void submit()} disabled={!ready || busy}>
-          {busy ? t("reg_cloud_creating") : input.mode === "new_family" ? t("reg_submit_new") : t("reg_submit_join")}
+          {busy ? t(input.mode === "new_family" ? "reg_cloud_creating" : "reg_cloud_joining") : input.mode === "new_family" ? t("reg_submit_new") : t("reg_submit_join")}
         </Button>
       </div>
       {message && <p className="muted small">{message}</p>}
@@ -146,19 +230,59 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
 /* ------------------------------------------------------------------ login */
 
 export function Login() {
-  const { households, householdOfCode, login, lang, setLang, signInAndConnect, cloudEmail } = useStore();
+  const { households, householdOfCode, login, lang, setLang, signInAndConnect, cloudEmail, recoverPassword, pendingRecovery, completeRecovery } = useStore();
   const t = useT();
   const cloud = remoteConfig() !== null;
   const [creds, setCreds] = useState({ email: "", password: "" });
   const [code, setCode] = useState("");
   const [seedCode, setSeedCode] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState("");
+  const [recovery, setRecovery] = useState({ next: "", confirm: "", message: "", busy: false });
   const found = householdOfCode(code);
 
   async function enter() {
     setBusy(true);
     await signInAndConnect(creds.email.trim(), creds.password);
     setBusy(false);
+  }
+
+  // The page may have been opened straight from a recovery e-mail. That link
+  // replaces the sign-in boxes with one honest question: set the new password.
+  if (pendingRecovery) {
+    return (
+      <div className="login-wrap">
+        <div className="login-panel">
+          <div className="brand">
+            <span className="brand-mark">₸</span>
+            <div>
+              <h1>{t("appName")}</h1>
+              <p className="muted">{t("pw_recovery_heading")}</p>
+            </div>
+          </div>
+          <div className="form-grid">
+            <Field label={t("pw_new")}>
+              <input type="password" value={recovery.next} onChange={(e) => setRecovery({ ...recovery, next: e.target.value, message: "" })} autoComplete="new-password" />
+            </Field>
+            <Field label={t("pw_confirm")}>
+              <input type="password" value={recovery.confirm} onChange={(e) => setRecovery({ ...recovery, confirm: e.target.value, message: "" })} autoComplete="new-password" />
+            </Field>
+          </div>
+          <Button size="sm" disabled={recovery.busy} onClick={() => {
+            setRecovery({ ...recovery, busy: true });
+            void completeRecovery(recovery.next, recovery.confirm).then((res) => {
+              setRecovery({ ...recovery, busy: false, message: pwMessage(t, res.message) });
+            });
+          }}>
+            {recovery.busy ? t("pw_saving") : t("pw_save")}
+          </Button>
+          {recovery.message && <p className="muted small">{recovery.message}</p>}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -204,6 +328,35 @@ export function Login() {
             <Button size="sm" onClick={() => void enter()} disabled={busy || !creds.email.trim() || !creds.password}>
               {busy ? t("reg_cloud_creating") : t("sign_in_cloud")}
             </Button>
+            <div>
+              <button className="link-btn" onClick={() => setForgotOpen((open) => !open)}>
+                {t("pw_forgot")}
+              </button>
+            </div>
+            {forgotOpen && (
+              <div className="inline-form">
+                <input
+                  placeholder={t("email")}
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  autoComplete="username"
+                />
+                <Button
+                  size="sm"
+                  disabled={forgotBusy}
+                  onClick={() => {
+                    setForgotBusy(true);
+                    void recoverPassword(forgotEmail).then((res) => {
+                      setForgotMessage(pwMessage(t, res.message));
+                      setForgotBusy(false);
+                    });
+                  }}
+                >
+                  {forgotBusy ? t("pw_sending") : t("pw_send")}
+                </Button>
+              </div>
+            )}
+            {forgotMessage && <p className="muted small">{forgotMessage}</p>}
           </div>
         )}
 
@@ -268,22 +421,63 @@ export function Login() {
 
 /* -------------------------------------------------------------- dashboard */
 
+const CHART_COLORS = ["#34d399", "#60a5fa", "#f59e0b", "#f472b6", "#a78bfa", "#22d3ee", "#fb7185"];
+
+function donutBackground(rows: Array<{ amount: number; category?: { color: string } }>, total: number): string {
+  if (total <= 0) return "var(--line)";
+  let cursor = 0;
+  const stops = rows.map((row, index) => {
+    const start = cursor;
+    cursor += (row.amount / total) * 100;
+    return `${row.category?.color ?? CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${cursor}%`;
+  });
+  return `conic-gradient(${stops.join(",")})`;
+}
+
 export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => void }) {
-  const { db, currency, lang, session } = useStore();
+  const { db, currency, lang, session, activityFor } = useStore();
   const t = useT();
   const period = currentPeriod(db);
   const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
   const today = isoToday();
-  const board = useMemo(() => leaderboard(db, today, period, lang, familyId), [db, today, period, lang, familyId]);
+  const board = useMemo(() => leaderboard(scoped, today, period, lang, familyId), [scoped, today, period, lang, familyId]);
   const me = board.find((row) => row.userId === session?.userId);
-  const totals = totalsFor(db, period);
-  const periods = periodList(db);
-  const prev = periods.length > 1 ? periods[periods.length - 2] : periods[0] ?? currentPeriod(db);
-  const prevTotals = totalsFor(db, prev);
-  const byCat = spendingByCategory(db, period).slice(0, 7);
-  const trend = monthlyTrend(db, 6);
+  const totals = totalsFor(scoped, period);
+  const periods = periodList(scoped);
+  const prev = periods.length > 1 ? periods[periods.length - 2] : periods[0] ?? currentPeriod(scoped);
+  const prevTotals = totalsFor(scoped, prev);
+  const allCat = spendingByCategory(scoped, period);
+  const byCat = allCat.slice(0, 7);
+  const expenseTotal = allCat.reduce((sum, row) => sum + row.amount, 0);
+  const chartBackground = donutBackground(allCat, expenseTotal);
+  const trend = monthlyTrend(scoped, 6);
   const maxTrend = Math.max(...trend.map((x) => Math.max(x.income, x.expense)), 1);
   const maxCat = Math.max(...byCat.map((c) => c.amount), 1);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  // Arman's clock: a member who has been silent for a month reads the retention
+  // sentence the moment they open the Dashboard, before anyone has to explain it.
+  const selfActivity = session ? activityFor(session.userId) : null;
+
+  async function copySummary() {
+    const text = shareSummary({
+      db: scoped,
+      board,
+      familyName: scoped.families[0]?.name ?? "",
+      period,
+      lang,
+      currency,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareMessage(null);
+      setShareStatus(t("gam_share_done"));
+    } catch {
+      setShareMessage(text);
+      setShareStatus(t("gam_share_failed"));
+    }
+  }
 
   return (
     <div className="grid">
@@ -293,28 +487,47 @@ export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => vo
         <Stat label={t("net_result")} value={formatMoney(totals.net, currency, lang)} tone={totals.net >= 0 ? "good" : "bad"} />
         <Stat
           label={t("balance")}
-          value={formatMoney(db.accounts.reduce((s, a) => s + a.balance, 0), currency, lang)}
+          value={formatMoney(scoped.accounts.reduce((s, a) => s + a.balance, 0), currency, lang)}
           tone="neutral"
         />
       </div>
 
+      {selfActivity && selfActivity.level !== "active" && (
+        <p className={`warn-chip ${selfActivity.level === "dormant" ? "danger" : ""}`} role="alert">
+          {t("act_idle_notice")} <strong>{selfActivity.daysIdle}</strong> {t("act_days")}.{" "}
+          {selfActivity.level === "warn"
+            ? t("act_warn_tail")
+            : `${t("act_dormant_tail")} ${ACTIVITY_DELETE_DAYS} ${t("act_days")}.`}
+        </p>
+      )}
+
       <div className="two-col">
         <Card title={`${t("spending_by_category")} · ${period}`}>
-          {byCat.length === 0 && <Empty text={t("no_data")} />}
-          <ul className="bar-list">
-            {byCat.map((row) => (
-              <li key={row.categoryId}>
-                <div className="bar-head">
-                  <span className="dot" style={{ background: row.category?.color }} />
-                  <span className="bar-name">{row.category?.name}</span>
-                  <span className="bar-value">{formatMoney(row.amount, currency, lang)}</span>
+          {allCat.length === 0 && <Empty text={t("no_data")} />}
+          {allCat.length > 0 && (
+            <div className="category-visual">
+              <div className="donut" style={{ background: chartBackground }} role="img" aria-label={`${t("spending_by_category")}: ${formatMoney(expenseTotal, currency, lang)}`}>
+                <div className="donut-hole">
+                  <strong>{formatMoney(expenseTotal, currency, lang)}</strong>
+                  <span className="muted small">{t("total_expense")}</span>
                 </div>
-                <div className="track">
-                  <div className="fill" style={{ width: `${(row.amount / maxCat) * 100}%`, background: row.category?.color }} />
-                </div>
-              </li>
-            ))}
-          </ul>
+              </div>
+              <ul className="bar-list">
+                {byCat.map((row, index) => (
+                  <li key={row.categoryId}>
+                    <div className="bar-head">
+                      <span className="dot" style={{ background: row.category?.color ?? CHART_COLORS[index % CHART_COLORS.length] }} />
+                      <span className="bar-name">{row.category?.name ?? row.categoryId}</span>
+                      <span className="bar-value">{Math.round((row.amount / expenseTotal) * 100)}%</span>
+                    </div>
+                    <div className="track">
+                      <div className="fill" style={{ width: `${(row.amount / maxCat) * 100}%`, background: row.category?.color ?? CHART_COLORS[index % CHART_COLORS.length] }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
 
         <Card title={t("trend")}>
@@ -338,7 +551,7 @@ export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => vo
       <div className="two-col">
         <Card title={t("accounts")}>
           <ul className="rows">
-            {db.accounts.map((a) => (
+            {scoped.accounts.map((a) => (
               <li key={a.id} className="row">
                 <span>{a.name}</span>
                 <span className="muted">{a.type}</span>
@@ -353,7 +566,7 @@ export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => vo
           actions={<Button size="sm" variant="subtle" onClick={onOpenTransactions}>{t("add_transaction")}</Button>}
         >
           <ul className="rows">
-            {[...db.transactions]
+            {[...scoped.transactions]
               .sort((a, b) => (a.date < b.date ? 1 : -1))
               .slice(0, 8)
               .map((tx) => (
@@ -362,6 +575,8 @@ export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => vo
           </ul>
         </Card>
       </div>
+
+      <PersonalStatsCard />
 
       <div className="two-col">
         <Card title={`${t("gam_your_score")} · ${period}`}>
@@ -376,7 +591,125 @@ export function Dashboard({ onOpenTransactions }: { onOpenTransactions: () => vo
           <BoardCard board={board} meId={session?.userId} />
         </Card>
       </div>
+
+      <div className="scope-row">
+        <Button size="sm" variant="subtle" onClick={() => void copySummary()}>{t("gam_share")}</Button>
+        {shareStatus && <span className="muted small">{shareStatus}</span>}
+      </div>
+      {shareMessage && <textarea className="code-area" rows={8} readOnly value={shareMessage} />}
     </div>
+  );
+}
+
+/** Arman's member card: one person, one chosen month, the same family ledger. */
+function PersonalStatsCard() {
+  const { db, currency, lang, session } = useStore();
+  const t = useT();
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
+  const periods = Array.from(new Set([...periodList(scoped), currentPeriod(scoped)])).sort().reverse();
+  const [memberId, setMemberId] = useState(session?.userId ?? scoped.users[0]?.id ?? "");
+  const [period, setPeriod] = useState(currentPeriod(scoped));
+  const selectedId = scoped.users.some((user) => user.id === memberId)
+    ? memberId
+    : session?.userId ?? scoped.users[0]?.id ?? "";
+  const selectedPeriod = periods.includes(period) ? period : periods[0];
+  const stats = memberStatistics(scoped, selectedId, selectedPeriod);
+  const flowTotal = stats ? stats.income + stats.expense : 0;
+  const incomeShare = flowTotal > 0 && stats ? Math.round(stats.income / flowTotal * 100) : 0;
+  const expenseShare = flowTotal > 0 && stats ? 100 - incomeShare : 0;
+  // Ikmat's promise: the same month split by category, one bar each, biggest
+  // first, computed from the member's own rows only.
+  const categoryBars = useMemo(() => {
+    if (!stats) return [];
+    const totals = new Map<string, number>();
+    for (const tx of scoped.transactions) {
+      if (tx.createdBy !== stats.userId || tx.type !== "expense" || periodOf(tx.date) !== stats.period) continue;
+      totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) + tx.amount);
+    }
+    const max = Math.max(...totals.values(), 1);
+    return Array.from(totals.entries())
+      .map(([categoryId, amount]) => ({
+        name: scoped.categories.find((category) => category.id === categoryId)?.name ?? categoryId,
+        amount,
+        width: Math.round((amount / max) * 100),
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 3);
+  }, [scoped, stats]);
+
+  return (
+    <Card title={t("member_stats")}>
+      <div className="filter-bar">
+        <Field label={t("filter_member")}>
+          <select value={selectedId} onChange={(event) => setMemberId(event.target.value)}>
+            {scoped.users.map((user) => (
+              <option key={user.id} value={user.id}>{user.fullName}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("member_period")}>
+          <select value={selectedPeriod} onChange={(event) => setPeriod(event.target.value)}>
+            {periods.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </Field>
+      </div>
+      {stats ? (
+        <>
+          <div className="scope-row">
+            <strong>{stats.name}</strong>
+            <Badge>{t(`role_${stats.role}`)}</Badge>
+            <Badge tone={stats.status === "active" ? "good" : "neutral"}>
+              {t(`member_status_${stats.status}`)}
+            </Badge>
+          </div>
+          <div className="stat-row">
+            <Stat label={t("total_income")} value={formatMoney(stats.income, currency, lang)} tone="good" />
+            <Stat label={t("total_expense")} value={formatMoney(stats.expense, currency, lang)} tone="bad" />
+            <Stat label={t("net_result")} value={formatMoney(stats.net, currency, lang)} tone={stats.net >= 0 ? "good" : "bad"} />
+            <Stat label={t("count_records")} value={String(stats.movements)} tone="neutral" />
+          </div>
+          <div className="member-flow">
+            <div
+              className="member-flow-track"
+              role="img"
+              aria-label={`${t("total_income")} ${incomeShare}% · ${t("total_expense")} ${expenseShare}%`}
+            >
+              {flowTotal > 0 && <>
+                <span className="member-flow-in" style={{ width: `${incomeShare}%` }} />
+                <span className="member-flow-out" style={{ width: `${expenseShare}%` }} />
+              </>}
+            </div>
+            <div className="member-flow-legend">
+              <span><i className="flow-dot in" />{t("total_income")} <strong>{incomeShare}%</strong></span>
+              <span><i className="flow-dot out" />{t("total_expense")} <strong>{expenseShare}%</strong></span>
+            </div>
+          </div>
+          {categoryBars.length > 0 && (
+            <div className="member-cat-bars">
+              <p className="muted small">{t("member_month_categories")} · {stats.period}</p>
+              {categoryBars.map((bar) => (
+                <div key={bar.name} className="cat-bar-row">
+                  <span className="cat-bar-name">{bar.name}</span>
+                  <div className="track"><div className="fill badge-fill" style={{ width: `${bar.width}%` }} /></div>
+                  <strong>{formatMoney(bar.amount, currency, lang)}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          <ul className="rows">
+            <li className="row"><span>{t("member_active_days")}</span><strong>{stats.activeDays}</strong></li>
+            <li className="row"><span>{t("member_last_activity")}</span><strong>{stats.lastDate || t("member_no_activity")}</strong></li>
+            <li className="row"><span>{t("member_imported")}</span><strong>{stats.imported}</strong></li>
+            <li className="row">
+              <span>{t("member_top_category")}</span>
+              <strong>{stats.topCategoryId ? scoped.categories.find((category) => category.id === stats.topCategoryId)?.name ?? t("member_no_activity") : t("member_no_activity")}</strong>
+            </li>
+          </ul>
+          <p className="muted small">{t("member_stats_hint")}</p>
+        </>
+      ) : <Empty text={t("no_data")} />}
+    </Card>
   );
 }
 
@@ -392,9 +725,10 @@ function Stat({ label, value, tone }: { label: string; value: string; tone: "goo
 function TxRow({ tx }: { tx: Transaction }) {
   const { db, currency, lang } = useStore();
   const t = useT();
-  const category = db.categories.find((c) => c.id === tx.categoryId);
-  const author = db.users.find((u) => u.id === tx.createdBy);
-  const tags = tagIdsFor(db, tx.id).map((id) => db.tags.find((x) => x.id === id)?.label).filter(Boolean);
+  const scoped = familyDb(db, tx.familyId);
+  const category = scoped.categories.find((c) => c.id === tx.categoryId);
+  const author = scoped.users.find((u) => u.id === tx.createdBy);
+  const tags = tagIdsFor(scoped, tx.id).map((id) => scoped.tags.find((x) => x.id === id)?.label).filter(Boolean);
   return (
     <li className="row tx-row">
       <span className="dot" style={{ background: category?.color }} />
@@ -440,26 +774,33 @@ function withoutId(tx: Transaction): Omit<Transaction, "id"> {
  * finish is reported as unfinished rather than guessed into the ledger.
  */
 function OneLinePanel() {
-  const { db, session, addTransaction } = useStore();
+  const { db, session, addTransaction, currency, lang } = useStore();
   const t = useT();
   const [text, setText] = useState("");
   const [result, setResult] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Record<number, SmartHint[]>>({});
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
 
   const ctx = useMemo<OneLineContext>(
     () => ({
-      categories: db.categories.filter((c) => c.isActive),
-      accounts: db.accounts,
+      categories: scoped.categories.filter((c) => c.isActive),
+      accounts: scoped.accounts,
       today: isoToday(),
-      defaultAccountId: db.accounts[0]?.id,
+      defaultAccountId: scoped.accounts[0]?.id,
     }),
-    [db.categories, db.accounts],
+    [scoped],
   );
 
-  const drafts = useMemo(() => parseLines(text, ctx), [text, ctx]);
+  const parsed = useMemo(() => parseLines(text, ctx), [text, ctx]);
+  const drafts = useMemo(
+    () => parsed.map((draft, i) => (picked[i] ?? []).reduce((current, hint) => applySmartHint(current, hint, ctx.categories), draft)),
+    [parsed, picked, ctx.categories],
+  );
   const ready = drafts.filter(draftIsComplete).length;
 
   function save() {
-    const ids = { familyId: session?.familyId ?? db.families[0].id, userId: session?.userId ?? db.users[0].id };
+    const ids = { familyId, userId: session?.userId ?? scoped.users[0].id };
     let saved = 0;
     let already = 0;
     for (const draft of drafts) {
@@ -467,10 +808,16 @@ function OneLinePanel() {
       if (!tx) continue;
       const errors = addTransaction(withoutId(tx), []);
       if (errors.duplicate) already += 1;
-      else if (Object.keys(errors).length === 0) saved += 1;
+      else if (Object.keys(errors).length === 0) {
+        rememberCategoryChoice(familyId, tx.description, tx.categoryId, tx.type, scoped.categories);
+        saved += 1;
+      }
     }
     setResult(`${saved} ${t("one_line_saved")}${already ? ` · ${already} ${t("import_status_duplicate")}` : ""}`);
-    if (saved > 0) setText("");
+    if (saved > 0) {
+      setText("");
+      setPicked({});
+    }
   }
 
   return (
@@ -481,13 +828,29 @@ function OneLinePanel() {
         rows={3}
         value={text}
         placeholder={t("one_line_placeholder")}
-        onChange={(e) => { setText(e.target.value); setResult(null); }}
+        onChange={(e) => { setText(e.target.value); setResult(null); setPicked({}); }}
       />
       <p className="muted small">{t("one_line_examples")}</p>
       {drafts.length > 0 && (
         <ul className="line-list">
           {drafts.map((draft, i) => (
-            <DraftLine key={`${draft.raw}-${i}`} draft={draft} ctx={ctx} />
+            <DraftLine
+              key={`${draft.raw}-${i}`}
+              draft={draft}
+              ctx={ctx}
+              hints={hintsForDraft(scoped, familyId, draft)}
+              overspend={
+                draft.categoryId && draft.amount !== null
+                  ? overspendWarning(scoped, { type: draft.type, amount: draft.amount, date: draft.date, categoryId: draft.categoryId })
+                  : null
+              }
+              currency={currency}
+              lang={lang}
+              onPick={(hint) => setPicked((prev) => ({
+                ...prev,
+                [i]: [...(prev[i] ?? []).filter((h) => h.kind !== hint.kind), hint],
+              }))}
+            />
           ))}
         </ul>
       )}
@@ -501,7 +864,23 @@ function OneLinePanel() {
 }
 
 /** One parsed line: the words as typed, then what the parser read out of them. */
-function DraftLine({ draft, ctx }: { draft: OneLineDraft; ctx: OneLineContext }) {
+function DraftLine({
+  draft,
+  ctx,
+  hints,
+  overspend,
+  currency,
+  lang,
+  onPick,
+}: {
+  draft: OneLineDraft;
+  ctx: OneLineContext;
+  hints: SmartHint[];
+  overspend: OverspendWarning | null;
+  currency: string;
+  lang: Lang;
+  onPick: (hint: SmartHint) => void;
+}) {
   const t = useT();
   const category = ctx.categories.find((c) => c.id === draft.categoryId);
   const account = ctx.accounts.find((a) => a.id === draft.accountId);
@@ -525,6 +904,22 @@ function DraftLine({ draft, ctx }: { draft: OneLineDraft; ctx: OneLineContext })
           {t("one_line_missing")}: {draft.missing.map((m) => t(m)).join(" / ")}
         </Badge>
       )}
+      {hints.length > 0 && (
+        <span className="hint-row">
+          <span className="muted small">{t("hint_title")}:</span>
+          {hints.map((hint) => (
+            <button
+              key={hint.kind}
+              className="chip"
+              title={`${t(hint.reason)} · ${hint.count}`}
+              onClick={() => onPick(hint)}
+            >
+              {hint.label} · {t(hint.reason)} ({hint.count})
+            </button>
+          ))}
+        </span>
+      )}
+      {overspend && <OverspendChip warning={overspend} currency={currency} lang={lang} />}
     </li>
   );
 }
@@ -564,7 +959,7 @@ function BadgeRow({ badges }: { badges: MemberScore["badges"] }) {
           <span className="badge-name">{b.name}</span>
           <span className="badge-detail">{b.detail}</span>
           <div className="track">
-            <div className="fill" style={{ width: `${Math.round(b.progress * 100)}%` }} />
+            <div className="fill badge-fill" style={{ width: `${Math.round(b.progress * 100)}%` }} />
           </div>
         </li>
       ))}
@@ -665,20 +1060,22 @@ export function Transactions() {
   const [importing, setImporting] = useState(false);
   // Alikhan's filter object: one state, serialisable, restorable, testable.
   const [filter, setFilter] = useState<FilterState>(EMPTY_FILTER);
-  const starters = useMemo(() => starterPresets(db), [db]);
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
+  const starters = useMemo(() => starterPresets(scoped), [scoped]);
   const [presets, setPresets] = useState<FilterPreset[]>(() => loadPresets());
   const [presetName, setPresetName] = useState("");
 
-  const rows = useMemo(() => applyFilters(db, filter), [db, filter]);
-  const chips = describeFilter(db, filter);
-  const states = budgetStateCounts(db, rows);
+  const rows = useMemo(() => applyFilters(scoped, filter), [scoped, filter]);
+  const chips = describeFilter(scoped, filter);
+  const states = budgetStateCounts(scoped, rows);
   const plan = useMemo(() => duplicates(), [duplicates]);
   const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) => setFilter((prev) => ({ ...prev, [key]: value }));
 
   return (
     <div className="grid">
       <Card
-        title={`${t("nav_transactions")} · ${rows.length} / ${db.transactions.length} ${t("count_records")}`}
+        title={`${t("nav_transactions")} · ${rows.length} / ${scoped.transactions.length} ${t("count_records")}`}
         actions={
           <>
             {can("importBank") && (
@@ -713,7 +1110,7 @@ export function Transactions() {
           <Field label={t("filter_category")}>
             <select value={filter.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
               <option value="all">{t("all")}</option>
-              {db.categories.filter((c) => c.isActive).map((c) => (
+              {scoped.categories.filter((c) => c.isActive).map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
@@ -721,7 +1118,7 @@ export function Transactions() {
           <Field label={t("filter_member")}>
             <select value={filter.memberId} onChange={(e) => set("memberId", e.target.value)}>
               <option value="all">{t("all")}</option>
-              {db.users.map((u) => (
+              {scoped.users.map((u) => (
                 <option key={u.id} value={u.id}>{u.fullName}</option>
               ))}
             </select>
@@ -729,7 +1126,7 @@ export function Transactions() {
           <Field label={t("filter_tag")}>
             <select value={filter.tagId} onChange={(e) => set("tagId", e.target.value)}>
               <option value="all">{t("all")}</option>
-              {db.tags.map((tag) => (
+              {scoped.tags.map((tag) => (
                 <option key={tag.id} value={tag.id}>{tag.label}</option>
               ))}
             </select>
@@ -809,7 +1206,7 @@ export function Transactions() {
 
         <ul className="rows">
           {rows.slice(0, 40).map((tx) => {
-            const category = db.categories.find((c) => c.id === tx.categoryId);
+            const category = scoped.categories.find((c) => c.id === tx.categoryId);
             return (
               <li key={tx.id} className="row tx-row">
                 <span className="dot" style={{ background: category?.color }} />
@@ -819,7 +1216,7 @@ export function Transactions() {
                     {tx.importKey && <span className="muted small"> · {t("imported")}</span>}
                   </span>
                   <span className="muted small">
-                    {category?.name} · {tx.date} · {db.accounts.find((a) => a.id === tx.accountId)?.name} · {db.users.find((u) => u.id === tx.createdBy)?.fullName}
+                    {category?.name} · {tx.date} · {scoped.accounts.find((a) => a.id === tx.accountId)?.name} · {scoped.users.find((u) => u.id === tx.createdBy)?.fullName}
                     {tx.isRecurring && ` · ${t(`recurrence_${tx.recurrence}`)}`}
                   </span>
                 </span>
@@ -911,11 +1308,33 @@ function ImportModal({
   commit: (preview: ImportPreview) => { inserted: number; skipped: number; message: string };
   onClose: () => void;
 }) {
+  const { db, session, currency, lang } = useStore();
   const t = useT();
   const [text, setText] = useState("");
+  const [choices, setChoices] = useState<Record<number, string>>({});
   const [result, setResult] = useState<string | null>(null);
   const [file, setFile] = useState<{ name: string; problems: string[] } | null>(null);
-  const shown = useMemo(() => preview(text), [preview, text]);
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
+  const base = useMemo(() => preview(text), [preview, text]);
+  const shown = useMemo(
+    () => base ? applyImportChoices(base, choices, scoped, familyId) : null,
+    [base, choices, scoped, familyId],
+  );
+  // Ikmat's warning also covers the import: which new rows, taken in file
+  // order, would push a category over its limit once the whole batch lands.
+  const importOverspend = useMemo(() => {
+    if (!shown) return null;
+    const accepted = shown.rows
+      .filter((r) => r.status === "new" && r.suggestion.categoryId)
+      .map((r) => ({ line: r.source.line, type: r.source.direction, amount: r.source.amount, date: r.source.date, categoryId: r.suggestion.categoryId }));
+    return importOverspendReport(scoped, accepted);
+  }, [shown, scoped]);
+
+  function chooseCategory(line: number, description: string, type: TxType, categoryId: string) {
+    setChoices((prev) => ({ ...prev, [line]: categoryId }));
+    if (categoryId) rememberCategoryChoice(familyId, description, categoryId, type, scoped.categories);
+  }
 
   async function pickFile(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
@@ -924,6 +1343,7 @@ function ImportModal({
     const parsed = statementTextFromBytes(bytes, picked.name);
     setFile({ name: picked.name, problems: parsed.problems });
     setText(parsed.text);
+    setChoices({});
     setResult(null);
     e.target.value = "";
   }
@@ -932,7 +1352,7 @@ function ImportModal({
     <Modal title={t("import_bank")} onClose={onClose}>
       <div className="scope-row">
         {SAMPLE_STATEMENTS.map((s) => (
-          <button key={s.id} className={`chip ${text === s.text ? "on" : ""}`} onClick={() => { setText(s.text); setResult(null); setFile(null); }}>
+          <button key={s.id} className={`chip ${text === s.text ? "on" : ""}`} onClick={() => { setText(s.text); setChoices({}); setResult(null); setFile(null); }}>
             {s.label}
           </button>
         ))}
@@ -948,7 +1368,7 @@ function ImportModal({
         </p>
       )}
       <Field label={t("import_paste")}>
-        <textarea className="code-area" rows={6} value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} placeholder="Дата,Описание,Сумма" />
+        <textarea className="code-area" rows={6} value={text} onChange={(e) => { setText(e.target.value); setChoices({}); setResult(null); }} placeholder="Дата,Описание,Сумма" />
       </Field>
 
       {shown && (
@@ -962,37 +1382,57 @@ function ImportModal({
               {t("import_problems")}: {shown.problems.slice(0, 6).join(", ")}
             </p>
           )}
-          <table className="table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>{t("date")}</th>
-                <th>{t("description")}</th>
-                <th>{t("amount")}</th>
-                <th>{t("category")}</th>
-                <th>{t("account")}</th>
-                <th>{t("tx_type")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.rows.slice(0, 12).map((r) => (
-                <tr key={r.source.line}>
-                  <td>{r.source.line}</td>
-                  <td>{r.source.date}</td>
-                  <td>{r.source.description}</td>
-                  <td>{r.source.amount.toLocaleString()} {r.source.direction === "income" ? "↑" : "↓"}</td>
-                  <td>{r.suggestion.categoryName || <Badge tone="warn">{t("import_status_needs_category")}</Badge>}</td>
-                  <td>{r.suggestion.accountName}</td>
-                  <td>
-                    <Badge tone={r.status === "new" ? "good" : r.status === "duplicate" ? "warn" : "bad"}>
-                      {t(`import_status_${r.status}`)}
-                    </Badge>
-                  </td>
+          {importOverspend && importOverspend.lines.length > 0 && (
+            <p className="warn-chip" role="alert">
+              {importOverspend.lines.length} {t("os_import_rows")}:{" "}
+              {importOverspend.lines.map((line) => `#${line}`).join(" ")} ·{" "}
+              {formatMoney(importOverspend.amount, currency, lang)}
+            </p>
+          )}
+          <div className="table-scroll">
+            <table className="table import-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{t("date")}</th>
+                  <th>{t("description")}</th>
+                  <th>{t("amount")}</th>
+                  <th>{t("category")}</th>
+                  <th>{t("account")}</th>
+                  <th>{t("tx_type")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {shown.rows.length > 12 && <p className="muted small">12 / {shown.rows.length}</p>}
+              </thead>
+              <tbody>
+                {shown.rows.map((r) => (
+                  <tr key={r.source.line}>
+                    <td>{r.source.line}</td>
+                    <td>{r.source.date}</td>
+                    <td>{r.source.description}</td>
+                    <td>{r.source.amount.toLocaleString()} {r.source.direction === "income" ? "↑" : "↓"}</td>
+                    <td>
+                      <select
+                        className="import-category"
+                        aria-label={`${t("category")} · ${r.source.line}`}
+                        value={r.suggestion.categoryId}
+                        onChange={(e) => chooseCategory(r.source.line, r.source.description, r.source.direction, e.target.value)}
+                      >
+                        <option value="">{t("import_status_needs_category")}</option>
+                        {scoped.categories.filter((c) => c.isActive && c.type === r.source.direction).map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>{r.suggestion.accountName}</td>
+                    <td>
+                      <Badge tone={r.status === "new" ? "good" : r.status === "duplicate" ? "warn" : "bad"}>
+                        {t(`import_status_${r.status}`)}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="muted small">{t("import_help")}</p>
         </>
       )}
@@ -1016,11 +1456,18 @@ function ImportModal({
 }
 
 function TransactionForm({ initial, onClose }: { initial: Transaction | null; onClose: () => void }) {
-  const { db, session, addTransaction, updateTransaction } = useStore();
+  const { db, session, addTransaction, updateTransaction, currency, lang } = useStore();
   const t = useT();
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
   const [type, setType] = useState<TxType>(initial?.type ?? "expense");
-  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? db.categories.find((c) => c.type === "expense")?.id ?? "");
-  const [accountId, setAccountId] = useState(initial?.accountId ?? db.accounts[0]?.id ?? "");
+  const [categoryId, setCategoryId] = useState(
+    initial?.categoryId ??
+    recallCategoryChoice(familyId, initial?.description ?? "", initial?.type ?? "expense", scoped.categories)?.id ??
+    scoped.categories.find((c) => c.type === (initial?.type ?? "expense") && c.isActive)?.id ?? "",
+  );
+  const [categoryTouched, setCategoryTouched] = useState(Boolean(initial));
+  const [accountId, setAccountId] = useState(initial?.accountId ?? scoped.accounts[0]?.id ?? "");
   const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
@@ -1029,14 +1476,26 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [sureItIsNew, setSureItIsNew] = useState(false);
 
-  const visibleCategories = db.categories.filter((c) => c.type === type && c.isActive);
+  const visibleCategories = scoped.categories.filter((c) => c.type === type && c.isActive);
+
+  // Ikmat's rule: warn the moment this draft would pass a monthly limit, with
+  // the row being edited excluded so a downward fix clears the warning.
+  const overspend = useMemo(
+    () =>
+      overspendWarning(
+        scoped,
+        { type, amount: Number(amount) || 0, date, categoryId },
+        initial?.id ?? "",
+      ),
+    [scoped, type, amount, date, categoryId, initial],
+  );
 
   function submit() {
     const draft = {
-      familyId: session?.familyId ?? db.families[0].id,
+      familyId,
       categoryId,
       accountId,
-      createdBy: session?.userId ?? db.users[0].id,
+      createdBy: session?.userId ?? scoped.users[0].id,
       type,
       amount: Number(amount),
       description: description.trim() || t(type),
@@ -1051,6 +1510,7 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
       setErrors(res);
       return;
     }
+    if (!initial) rememberCategoryChoice(familyId, draft.description, categoryId, type, scoped.categories);
     onClose();
   }
 
@@ -1059,10 +1519,10 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
       <div className="form-grid">
         <Field label={t("tx_type")}>
           <div className="seg">
-            <button className={type === "expense" ? "on" : ""} onClick={() => { setType("expense"); setCategoryId(db.categories.find((c) => c.type === "expense")?.id ?? ""); }}>
+            <button className={type === "expense" ? "on" : ""} onClick={() => { setType("expense"); setCategoryTouched(true); setCategoryId(scoped.categories.find((c) => c.type === "expense" && c.isActive)?.id ?? ""); }}>
               {t("expense")}
             </button>
-            <button className={type === "income" ? "on" : ""} onClick={() => { setType("income"); setCategoryId(db.categories.find((c) => c.type === "income")?.id ?? ""); }}>
+            <button className={type === "income" ? "on" : ""} onClick={() => { setType("income"); setCategoryTouched(true); setCategoryId(scoped.categories.find((c) => c.type === "income" && c.isActive)?.id ?? ""); }}>
               {t("income")}
             </button>
           </div>
@@ -1071,7 +1531,7 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
           <input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
         </Field>
         <Field label={t("category")} error={errors.categoryId ? t(errors.categoryId) : undefined}>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+          <select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setCategoryTouched(true); }}>
             {visibleCategories.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
@@ -1079,7 +1539,7 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
         </Field>
         <Field label={t("account")}>
           <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            {db.accounts.map((a) => (
+            {scoped.accounts.map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
           </select>
@@ -1095,11 +1555,22 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
           </select>
         </Field>
         <Field label={t("description")}>
-          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("description")} />
+          <input
+            value={description}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDescription(value);
+              if (!initial && !categoryTouched) {
+                const remembered = recallCategoryChoice(familyId, value, type, scoped.categories);
+                if (remembered) setCategoryId(remembered.id);
+              }
+            }}
+            placeholder={t("description")}
+          />
         </Field>
         <Field label={t("tags")}>
           <div className="chip-row">
-            {db.tags.map((tag) => (
+            {scoped.tags.map((tag) => (
               <button
                 key={tag.id}
                 className={`chip ${tagIds.includes(tag.id) ? "on" : ""}`}
@@ -1111,6 +1582,7 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
           </div>
         </Field>
       </div>
+      <OverspendChip warning={overspend} currency={currency} lang={lang} />
       {errors.duplicate && (
         <label className="confirm-dup">
           <input
@@ -1142,13 +1614,15 @@ function budgetRowState(r: { limit: number; used: number }): BudgetState {
 const BUDGET_STATES: BudgetState[] = ["over", "near", "under", "no_budget"];
 
 export function Budgets() {
-  const { db, currency, lang, can, setBudget } = useStore();
+  const { db, currency, lang, can, setBudget, session } = useStore();
   const t = useT();
-  const [period, setPeriod] = useState(currentPeriod(db));
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
+  const [period, setPeriod] = useState(currentPeriod(scoped));
   const [state, setState] = useState("");
   const [query, setQuery] = useState("");
 
-  const all = useMemo(() => budgetRows(db, period), [db, period]);
+  const all = useMemo(() => budgetRows(scoped, period), [scoped, period]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all
@@ -1169,7 +1643,7 @@ export function Budgets() {
       title={t("nav_budgets")}
       actions={
         <select className="mini" value={period} onChange={(e) => setPeriod(e.target.value)}>
-          {periodList(db).map((p) => (
+          {periodList(scoped).map((p) => (
             <option key={p} value={p}>{p}</option>
           ))}
         </select>
@@ -1269,37 +1743,46 @@ export function Budgets() {
 
 /* ------------------------------------------------------------------ reports */
 
+/** Last calendar day of YYYY-MM, so reports include the 29th, 30th and 31st. */
+function periodEnd(period: string): string {
+  const [year, month] = period.split("-").map(Number);
+  const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${period}-${String(day).padStart(2, "0")}`;
+}
+
 export function Reports() {
   const { db, currency, lang, can, session } = useStore();
   const t = useT();
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
   const [filter, setFilter] = useState<FilterState>({
     ...EMPTY_FILTER,
-    from: `${periodList(db)[0] ?? "2026-06"}-01`,
-    to: `${currentPeriod(db)}-28`,
+    from: `${periodList(scoped)[0] ?? "2026-06"}-01`,
+    to: periodEnd(currentPeriod(scoped)),
   });
   const { from, to } = filter;
   const [sort, setSort] = useState<PlaceSort>("total");
 
   // The report range runs through the same engine as the transaction list, so a
   // number on this screen and the rows behind it cannot disagree.
-  const rows = useMemo(() => applyFilters(db, filter), [db, filter]);
+  const rows = useMemo(() => applyFilters(scoped, filter), [scoped, filter]);
   const expense = rows.filter((r) => r.type === "expense").reduce((s, r) => s + r.amount, 0);
   const income = rows.filter((r) => r.type === "income").reduce((s, r) => s + r.amount, 0);
   const days = Math.max(1, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000));
   const byCat = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of rows.filter((x) => x.type === "expense")) map.set(r.categoryId, (map.get(r.categoryId) ?? 0) + r.amount);
-    return Array.from(map.entries()).map(([id, amount]) => ({ name: db.categories.find((c) => c.id === id)?.name ?? id, amount })).sort((a, b) => b.amount - a.amount);
-  }, [rows, db.categories]);
+    return Array.from(map.entries()).map(([id, amount]) => ({ name: scoped.categories.find((c) => c.id === id)?.name ?? id, amount })).sort((a, b) => b.amount - a.amount);
+  }, [rows, scoped.categories]);
 
   // Ikmat's list. The same period boundaries as the charts above, the same
   // ledger the tests add up, so a shop total here is a number the reports tab
   // already agrees with. Income is not a shop, so the merchant list reads the
   // expense rows only, while the category totals keep both sides apart.
-  const shopRows = useMemo(() => {
-    const familyId = session?.familyId ?? db.families[0].id;
-    return ledgerOf(db, familyId).filter((r) => r.date >= from && r.date <= to);
-  }, [db, session, from, to]);
+  const shopRows = useMemo(
+    () => ledgerOf(scoped, familyId).filter((r) => r.date >= from && r.date <= to),
+    [scoped, familyId, from, to],
+  );
   const places = useMemo(() => placeList(shopRows, sort), [shopRows, sort]);
   const placeCategories = useMemo(() => categoryTotals(shopRows), [shopRows]);
 
@@ -1320,7 +1803,7 @@ export function Reports() {
   }
 
   function download() {
-    save(`family-budget-${from}_${to}.csv`, toCsv(rows, db), "text/csv;charset=utf-8");
+    save(`family-budget-${from}_${to}.csv`, toCsv(rows, scoped), "text/csv;charset=utf-8");
   }
 
   const set = (patch: Partial<FilterState>) => setFilter((prev) => ({ ...prev, ...patch }));
@@ -1345,7 +1828,7 @@ export function Reports() {
           <Field label={t("filter_category")}>
             <select value={filter.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
               <option value="all">{t("all")}</option>
-              {db.categories.map((c) => (
+              {scoped.categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
@@ -1353,7 +1836,7 @@ export function Reports() {
           <Field label={t("filter_member")}>
             <select value={filter.memberId} onChange={(e) => set({ memberId: e.target.value })}>
               <option value="all">{t("all")}</option>
-              {db.users.map((u) => (
+              {scoped.users.map((u) => (
                 <option key={u.id} value={u.id}>{u.fullName}</option>
               ))}
             </select>
@@ -1466,7 +1949,7 @@ export function Reports() {
 /* -------------------------------------------------------------------- admin */
 
 export function Admin() {
-  const { db, session, currency, lang, can, addMember, setMemberRole, deleteMember, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addTag, deleteTag, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, cloudEmail, inviteCodeOf } = useStore();
+  const { db, session, currency, lang, can, addMember, setMemberRole, deleteMember, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addTag, deleteTag, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, cloudEmail, inviteCodeOf, loginDates, changeOwnPassword, removeDormantMember } = useStore();
   const t = useT();
   const [member, setMember] = useState({ fullName: "", email: "", role: "member" as Role });
   const [cat, setCat] = useState({ name: "", type: "expense" as TxType });
@@ -1474,6 +1957,12 @@ export function Admin() {
   const [tagLabel, setTagLabel] = useState("");
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [cloud, setCloud] = useState({ email: "", password: "" });
+  const [pw, setPw] = useState({ next: "", confirm: "", message: "" });
+  const [removing, setRemoving] = useState<{ userId: string; confirm: boolean; message: string } | null>(null);
+  const familyId = session?.familyId ?? db.families[0].id;
+  const scoped = useMemo(() => familyDb(db, familyId), [db, familyId]);
+  const cloudMode = remoteConfig() !== null;
+  const activity = useMemo(() => memberActivities(scoped, familyId, loginDates, isoToday()), [scoped, familyId, loginDates]);
 
   const MATRIX_PERMISSIONS: PermissionKey[] = Object.keys(PERMISSIONS) as PermissionKey[];
   const ROLES_LIST: Role[] = ROLES;
@@ -1500,9 +1989,9 @@ export function Admin() {
       >
         <div className="stat-row">
           <Stat label={t("data_source")} value={t(`source_${sync}`)} tone={sync === "live" ? "good" : sync === "error" ? "bad" : "neutral"} />
-          <Stat label={t("count_records")} value={String(db.transactions.length)} tone="neutral" />
-          <Stat label={t("admin_categories")} value={String(db.categories.length)} tone="neutral" />
-          <Stat label={t("admin_members")} value={String(db.users.length)} tone="neutral" />
+          <Stat label={t("count_records")} value={String(scoped.transactions.length)} tone="neutral" />
+          <Stat label={t("admin_categories")} value={String(scoped.categories.length)} tone="neutral" />
+          <Stat label={t("admin_members")} value={String(scoped.users.length)} tone="neutral" />
         </div>
         {cloudEmail ? (
           <p className="muted small" style={{ marginTop: 10 }}>
@@ -1530,7 +2019,7 @@ export function Admin() {
           <>
             <p className="muted small" style={{ marginTop: 10 }}>{t("cloud_quick_fill")}</p>
             <div className="stat-row">
-              {db.users.map((u) => (
+              {scoped.users.map((u) => (
                 <Button key={u.id} size="sm" variant="subtle" onClick={() => setCloud({ ...cloud, email: u.email })}>
                   {u.fullName.split(" ")[0]} · {t(`role_${u.role}`)}
                 </Button>
@@ -1588,7 +2077,7 @@ export function Admin() {
           </Button>
         </div>
         <ul className="rows">
-          {db.users.map((u) => (
+          {scoped.users.map((u) => (
             <li key={u.id} className="row">
               <span className="avatar sm">{u.fullName.slice(0, 1)}</span>
               <span className="tx-main">
@@ -1610,7 +2099,8 @@ export function Admin() {
             </li>
           ))}
         </ul>
-        {can("manageMembers") && (
+        {can("manageMembers") && cloudMode && <p className="muted small">{t("admin_invite_only")}</p>}
+        {can("manageMembers") && !cloudMode && (
           <div className="inline-form">
             <input placeholder={t("name")} value={member.fullName} onChange={(e) => setMember({ ...member, fullName: e.target.value })} />
             <input placeholder={t("email")} value={member.email} onChange={(e) => setMember({ ...member, email: e.target.value })} />
@@ -1632,16 +2122,84 @@ export function Admin() {
         {errors.email && <p className="field-error">{t(errors.email)}</p>}
       </Card>
 
+      <Card title={t("act_heading")}>
+        <p className="muted small">{t("act_intro")}</p>
+        <ul className="rows">
+          {activity.map((a) => (
+            <li key={a.userId} className="row">
+              <span className="avatar sm">{a.name.slice(0, 1)}</span>
+              <span className="tx-main">
+                <span className="tx-desc">{a.name}</span>
+                <span className="muted small">
+                  {t("act_last")}: {a.lastAction || t("member_no_activity")} · {a.daysIdle} {t("act_days")}
+                </span>
+              </span>
+              <Badge tone={a.level === "active" ? "good" : a.level === "warn" ? "warn" : "bad"}>
+                {t(`act_level_${a.level}`)}
+              </Badge>
+              {can("manageMembers") && a.level === "dormant" && (
+                <Button size="sm" variant="danger" onClick={() => setRemoving({ userId: a.userId, confirm: false, message: "" })}>
+                  {t("act_retire")}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {can("manageMembers") && (
+          <p className="muted small">
+            {t("act_rule")}: {ACTIVITY_WARN_DAYS} {t("act_days")} · {ACTIVITY_DELETE_DAYS} {t("act_days")}.
+          </p>
+        )}
+        {removing && (
+          <div className="confirm-dup">
+            <label>
+              <input type="checkbox" checked={removing.confirm} onChange={(e) => setRemoving({ ...removing, confirm: e.target.checked })} />
+              <span>{t("act_retire_confirm")}</span>
+            </label>
+            <div className="inline-form">
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  const res = removeDormantMember(removing.userId, removing.confirm);
+                  const message = Object.keys(res).length ? t(Object.values(res)[0] as string) : t("act_retired");
+                  setRemoving({ ...removing, message });
+                }}
+              >
+                {t("act_retire")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>{t("cancel")}</Button>
+            </div>
+            {removing.message && <p className="field-error">{removing.message}</p>}
+          </div>
+        )}
+      </Card>
+
+      <Card title={t("pw_change_title")}>
+        <p className="muted small">{t("pw_change_intro")}</p>
+        <div className="inline-form">
+          <input type="password" placeholder={t("pw_new")} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value, message: "" })} />
+          <input type="password" placeholder={t("pw_confirm")} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value, message: "" })} />
+          <Button
+            size="sm"
+            onClick={() => void changeOwnPassword(pw.next, pw.confirm).then((res) => setPw({ ...pw, message: pwMessage(t, res.message) }))}
+          >
+            {t("pw_change")}
+          </Button>
+        </div>
+        {pw.message && <p className="muted small">{pw.message}</p>}
+      </Card>
+
       <Card title={t("admin_categories")}>
         <ul className="rows">
-          {db.categories.map((c) => {
-            const used = db.transactions.some((tx) => tx.categoryId === c.id);
+          {scoped.categories.map((c) => {
+            const used = scoped.transactions.some((tx) => tx.categoryId === c.id);
             return (
               <li key={c.id} className="row">
                 <span className="dot" style={{ background: c.color }} />
                 <span className="tx-main">
                   <span className="tx-desc">{c.name}</span>
-                  <span className="muted small">{c.type} · {formatMoney(db.transactions.filter((tx) => tx.categoryId === c.id).reduce((s, tx) => s + tx.amount, 0), currency, lang)}</span>
+                  <span className="muted small">{c.type} · {formatMoney(scoped.transactions.filter((tx) => tx.categoryId === c.id).reduce((s, tx) => s + tx.amount, 0), currency, lang)}</span>
                 </span>
                 <button className="link-btn" onClick={() => can("manageCategories") && updateCategory(c.id, { isActive: !c.isActive })}>
                   {c.isActive ? t("active") : t("inactive")}
@@ -1673,7 +2231,7 @@ export function Admin() {
       <div className="two-col">
         <Card title={t("admin_accounts")}>
           <ul className="rows">
-            {db.accounts.map((a) => (
+            {scoped.accounts.map((a) => (
               <li key={a.id} className="row">
                 <span className="tx-main">
                   <span className="tx-desc">{a.name}</span>
@@ -1699,10 +2257,10 @@ export function Admin() {
 
         <Card title={t("admin_tags")}>
           <ul className="rows">
-            {db.tags.map((tag) => (
+            {scoped.tags.map((tag) => (
               <li key={tag.id} className="row">
                 <span className="tx-desc">{tag.label}</span>
-                <span className="muted small">{db.transactionTags.filter((l) => l.tagId === tag.id).length}</span>
+                <span className="muted small">{scoped.transactionTags.filter((l) => l.tagId === tag.id).length}</span>
                 <Button size="sm" variant="danger" onClick={() => deleteTag(tag.id)}>{t("delete")}</Button>
               </li>
             ))}
@@ -1732,7 +2290,8 @@ export function SearchOverlay({ term, onClose }: { term: string; onClose: () => 
   const { db, currency, lang, session } = useStore();
   const t = useT();
   const [scopes, setScopes] = useState<string[]>(["transaction", "category", "member", "tag"]);
-  const hits = useMemo(() => search(db, term, scopes, currency, lang), [db, term, scopes, currency, lang]);
+  const scoped = useMemo(() => familyDb(db, session?.familyId ?? db.families[0]?.id ?? ""), [db, session]);
+  const hits = useMemo(() => search(scoped, term, scopes, currency, lang), [scoped, term, scopes, currency, lang]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

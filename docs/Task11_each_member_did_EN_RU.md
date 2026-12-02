@@ -2,7 +2,7 @@
 
 Family Budget Tracker · KBTU INFT3107 · Team 4 · defence 12.11.2026
 Site: http://localhost:4173 (offline copy: `FamilyBudgetTracker_offline_demo.html`, double-click, no server)
-Repo: https://github.com/SmeshTV/bis-family-budget · logins `aigerim@family.kz` / `dias@family.kz` / `madina@family.kz` / `bekzat@family.kz`, password `family2026`
+Repo: https://github.com/SmeshTV/bis-family-budget · logins `aigerim@family.kz` / `dias@family.kz` / `madina@family.kz` / `bekzat@family.kz`, password the classroom password from the course chat
 Verify everything yourself: `npm install`, `npm test` → 78 passed, 0 failed · `npm run docs:stats` prints every number quoted below.
 
 ---

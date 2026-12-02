@@ -19,15 +19,18 @@ import {
   emailTaken,
   emptyRegistration,
   familyForInvite,
+  familyFromInvite,
   householdByCode,
   householdsFromDb,
   inviteCodeFor,
+  inviteFamilyFromResult,
   mergeHouseholds,
   normaliseInviteCode,
   registrationFailure,
   registrationOk,
   withNewHousehold,
   withRememberedHouseholds,
+  type InviteFamily,
   type RegistrationInput,
 } from "../src/register";
 
@@ -239,5 +242,74 @@ test("registration", "one household is remembered once, newest first", () => {
   assertEqual(merged.length, remembered.length, "the same household must be replaced, not appended");
   assertEqual(merged[0].lastSeen, "2027-01-01", "the most recently seen household comes first");
   assertEqual(merged[0].name, `${remembered[0].name} renamed`, "the fresh name wins");
+});
+
+/* ---------------------------------------------------- joining on a new device */
+
+const remoteInvite: InviteFamily = {
+  familyId: "11111111-1111-4111-8111-111111111111",
+  name: "Remote family",
+  inviteCode: "FREM1",
+  currency: "KZT",
+  createdAt: "2026-11-20",
+  memberCount: 2,
+  hasOwner: true,
+};
+
+test("registration", "the live invite JSON becomes one safe family card", () => {
+  const invite = inviteFamilyFromResult({
+    family_id: remoteInvite.familyId,
+    name: remoteInvite.name,
+    invite_code: " frem1 ",
+    currency: "KZT",
+    created_at: "2026-11-20",
+    member_count: 2,
+    has_owner: true,
+  });
+  assertEqual(invite?.familyId, remoteInvite.familyId, "the family id survives");
+  assertEqual(invite?.inviteCode, "FREM1", "the code is normalised");
+  assertEqual(familyFromInvite(invite!).name, "Remote family", "the card can become a local family row");
+  assertEqual(inviteFamilyFromResult(null), null, "an unknown code answers null");
+});
+
+test("registration", "a malformed server answer is refused, not trusted", () => {
+  for (const bad of [{}, { ...remoteInvite, member_count: -1 }, { ...remoteInvite, has_owner: "yes" }]) {
+    let threw = false;
+    try {
+      inviteFamilyFromResult(bad);
+    } catch {
+      threw = true;
+    }
+    assert(threw, "a broken invite card must stop the form");
+  }
+});
+
+test("registration", "a family absent from this device can still pass the join checks", () => {
+  const empty = { ...db, families: [], users: [] };
+  const join = input({ mode: "join_family", familyName: "", inviteCode: "frem1" });
+  assert(failing(join, empty).includes("invite_exists"), "without a server answer the local device cannot know it");
+  const checks = checkRegistration(join, empty, remoteInvite);
+  assert(registrationOk(checks), `the confirmed server card opens the form, failing ${checks.filter((c) => !c.ok).map((c) => c.key)}`);
+});
+
+test("registration", "a server card for another code cannot approve this form", () => {
+  const join = input({ mode: "join_family", familyName: "", inviteCode: "FOTHER" });
+  assert(failing(join, db, remoteInvite).includes("invite_exists"), "the confirmed code must match the typed code");
+});
+
+test("registration", "the server's real member count and owner rule are enforced", () => {
+  const join = input({ mode: "join_family", familyName: "", inviteCode: remoteInvite.inviteCode });
+  const empty = { ...db, families: [], users: [] };
+  assert(failing(join, empty, { ...remoteInvite, memberCount: MAX_MEMBERS_PER_FAMILY }).includes("member_limit"), "a full remote family is closed");
+  assert(failing(join, empty, { ...remoteInvite, hasOwner: false }).includes("family_has_owner"), "a family without an owner is not ready for joining");
+});
+
+test("registration", "the SQL lookup is read-only and join_family checks the owner", () => {
+  assert(schema.includes("function invite_family(p_code text) returns jsonb"), "the invite card RPC is missing");
+  assert(schema.includes("grant execute on function invite_family(text)"), "the anonymous lookup grant is missing");
+  const join = schema.slice(schema.indexOf("function join_family"), schema.indexOf("$$;", schema.indexOf("function join_family")));
+  assert(join.includes("role = 'owner'"), "join_family does not check that an owner exists");
+  assert(join.includes("'invite_code', v_code"), "the join result does not return the household code");
+  assert(!/insert\s+into\s+(families|users)/i.test(schema.slice(schema.indexOf("function invite_family"), schema.indexOf("$$;", schema.indexOf("function invite_family")))), "the lookup must never write");
 });
 

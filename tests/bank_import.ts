@@ -9,6 +9,7 @@ import { test, assert, assertEqual } from "./harness";
 import { demoDb, emptyDb } from "./fixtures";
 import {
   analyzeBankImport,
+  applyImportChoices,
   detectFormat,
   importDrafts,
   normaliseAmount,
@@ -163,4 +164,47 @@ test("bank import", "the totals the screen prints add up", () => {
     .reduce((s, r) => s + r.source.amount, 0);
   assertEqual(preview.totals.newAmount, expectedNew, "new total is the sum of accepted rows");
   assert(preview.totals.duplicateAmount > 0, "the duplicate has a money value to show");
+});
+
+test("bank import", "a manually picked category makes the held row importable", () => {
+  const base = emptyDb();
+  const preview = analyzeBankImport(GENERIC_CSV, base, ctx);
+  const held = preview.rows.find((r) => r.status === "needs_category")!;
+  const groceries = base.categories.find((c) => c.name === "Groceries")!;
+  const chosen = applyImportChoices(preview, { [held.source.line]: groceries.id }, base, ctx.familyId);
+  const row = chosen.rows.find((r) => r.source.line === held.source.line)!;
+  assertEqual(row.status, "new", "the explicit choice completes the row");
+  assertEqual(row.suggestion.categoryId, groceries.id, "the selected category is used");
+  assertEqual(row.note, "manual_category", "the preview says the person chose it");
+  assertEqual(chosen.counts.needs_category, 0, "nothing is waiting for a category now");
+  assertEqual(importDrafts(chosen, ctx).length, chosen.counts.new, "the accepted draft includes the chosen row");
+});
+
+test("bank import", "another family's category cannot be picked for this import", () => {
+  const base = emptyDb();
+  const preview = analyzeBankImport(GENERIC_CSV, base, ctx);
+  const held = preview.rows.find((r) => r.status === "needs_category")!;
+  const foreign = { ...base.categories[0], id: "cat_foreign", familyId: "fam_other" };
+  const chosen = applyImportChoices(preview, { [held.source.line]: foreign.id }, { ...base, categories: [...base.categories, foreign] }, ctx.familyId);
+  assertEqual(chosen.rows.find((r) => r.source.line === held.source.line)?.status, "needs_category", "the foreign category is refused");
+});
+
+test("bank import", "choosing a category never turns a repeated line into new money", () => {
+  const base = emptyDb();
+  const repeated = "date,description,amount\n2026-11-08,Unknown merchant 5211,7 777\n2026-11-08,Unknown merchant 5211,7 777";
+  const preview = analyzeBankImport(repeated, base, ctx);
+  const groceries = base.categories.find((c) => c.name === "Groceries")!;
+  const chosen = applyImportChoices(preview, { [preview.rows[0].source.line]: groceries.id }, base, ctx.familyId);
+  assertEqual(chosen.counts.new, 1, "only the first copy is new");
+  assertEqual(chosen.counts.duplicate, 1, "the repeated copy stays a duplicate");
+  assertEqual(chosen.totals.newAmount, 7777, "the money is counted once");
+});
+
+test("bank import", "a category deleted after preview is checked again before saving", () => {
+  const base = emptyDb();
+  const preview = analyzeBankImport(GENERIC_CSV, base, ctx);
+  const row = preview.rows.find((r) => /Magnum/i.test(r.source.description))!;
+  const removed = { ...base, categories: base.categories.filter((c) => c.id !== row.suggestion.categoryId) };
+  const checked = applyImportChoices(preview, {}, removed, ctx.familyId);
+  assertEqual(checked.rows.find((r) => r.source.line === row.source.line)?.status, "needs_category", "the stale category is not written");
 });

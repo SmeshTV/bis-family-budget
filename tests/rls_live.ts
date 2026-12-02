@@ -466,6 +466,32 @@ export function registerLiveRlsTests(): void {
     if (after !== before) throw new Error(`the family gained ${after - before} row(s) from an import of foreign ids`);
     await as(a.token, `transactions?description=eq.${encodeURIComponent(PROBE_NOTE)}`, { method: "DELETE" });
   });
+
+  test(suite, "20. an anonymous invite lookup returns only the family card", async () => {
+    guard();
+    const a = await probeA();
+    const family = rows((await as(a.token, "families?select=invite_code")).body)[0] as Record<string, unknown> | undefined;
+    const code = String(family?.invite_code ?? "");
+    if (!code) throw new Error("the probe family has no invite code");
+    const known = await rest("rpc/invite_family", { method: "POST", body: JSON.stringify({ p_code: code }) });
+    if (rpcAnonymouslyUnreachable(known.body)) throw new Error("invite_family() is not deployed - apply supabase/migrations/20261123_invite_family.sql");
+    if (known.status !== 200 || !known.body || typeof known.body !== "object") throw new Error(`expected a family card, got HTTP ${known.status} ${JSON.stringify(known.body).slice(0, 140)}`);
+    const card = known.body as Record<string, unknown>;
+    if (String(card.family_id) !== a.familyId) throw new Error("the lookup returned another family");
+    if (typeof card.member_count !== "number" || typeof card.has_owner !== "boolean") throw new Error("the family card has no member count or owner state");
+    const leaked = Object.keys(card).filter((key) => /email|transaction|amount|balance|password/i.test(key));
+    if (leaked.length > 0) throw new Error(`the invite card exposed protected fields: ${leaked.join(", ")}`);
+    const missing = await rest("rpc/invite_family", { method: "POST", body: JSON.stringify({ p_code: "F0000" }) });
+    if (missing.status !== 200 || missing.body !== null) throw new Error("an unknown code must answer null");
+
+    const demo = await rest("rpc/invite_family", { method: "POST", body: JSON.stringify({ p_code: "F0008" }) });
+    if (demo.status !== 200 || !demo.body || typeof demo.body !== "object") {
+      throw new Error("the README demo code F0008 has no family card - apply supabase/migrations/20261124_restore_demo_invite.sql");
+    }
+    const demoCard = demo.body as Record<string, unknown>;
+    if (String(demoCard.family_id) !== "600ac8e2-3ea2-ce26-72c5-bce83594a403") throw new Error("F0008 returned another family");
+    if (Number(demoCard.member_count) !== 4 || demoCard.has_owner !== true) throw new Error("the demo family card has the wrong member or owner count");
+  });
 }
 
 export function liveSuiteAvailable(): boolean {

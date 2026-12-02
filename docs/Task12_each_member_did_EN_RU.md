@@ -3,7 +3,7 @@
 Family Budget Tracker · KBTU INFT3107 · Team 4 · defence 19.11.2026
 
 Live sites: https://kbtu-family-budget.netlify.app and https://family-budget.infinityfreeapp.com (plain http works on the second one too)
-Repo: https://github.com/SmeshTV/bis-family-budget (commits `0af02a7` and `cecd14d`) · demo logins `aigerim@family.kz` / `dias@family.kz` / `madina@family.kz` / `bekzat@family.kz`, password `family2026`
+Repo: https://github.com/SmeshTV/bis-family-budget (commits `0af02a7` and `cecd14d`) · demo logins `aigerim@family.kz` / `dias@family.kz` / `madina@family.kz` / `bekzat@family.kz`, password the classroom password from the course chat
 Verify everything yourself: `npm install`, `npm test` → **167 passed, 0 failed**, `npm run test:live` → **186 passed, 0 failed** (the same 167 plus 19 checks against the real PostgreSQL project), `npm run lint` → 7 warnings, 0 errors, `npm run build` → 390.39 kB of JavaScript, 122.14 kB gzipped. `npm run docs:stats` prints every number quoted below from the real demo dataset, so nothing here is typed by hand.
 
 The instructor's five words for this week were: геймификация (Alikhan), «чтоб транзакция приходила единой строкой» (Almansur), «выписки формат xls, not only csv» и «категории магазинов чтоб выходили списком» (Ikmat), «защита между семьями» (Azamat), deploy (Arman). All five are in the product, on both hosts, and each one has its own test suite.

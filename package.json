@@ -10,6 +10,7 @@
     "test": "esbuild tests/index.ts --bundle --format=esm --platform=node --outfile=.build/tests.mjs --log-level=warning && node .build/tests.mjs",
     "test:live": "esbuild tests/index.ts --bundle --format=esm --platform=node --outfile=.build/tests.mjs --log-level=warning && node .build/tests.mjs live",
     "export:sql": "esbuild scripts/seed-bundle.ts --bundle --format=esm --platform=node --outfile=.build/seed.mjs --log-level=warning && node scripts/export-sql.mjs",
+    "export:seed": "node scripts/export-seed.mjs",
     "docs:stats": "esbuild scripts/stats.ts --bundle --format=esm --platform=node --outfile=.build/stats.mjs --log-level=warning && node .build/stats.mjs",
     "docs:fixtures": "esbuild scripts/export-fixtures.ts --bundle --format=esm --platform=node --outfile=.build/fixtures.mjs --log-level=warning && node .build/fixtures.mjs",
     "preview": "vite preview"

@@ -1,0 +1,1875 @@
+{
+  "exportedFrom": "src/seed.ts (npm run export:seed)",
+  "seed": 20261105,
+  "inviteCode": "F0008",
+  "families": [
+    {
+      "id": "fam_001",
+      "name": "Serik family",
+      "currency": "KZT",
+      "createdAt": "2026-06-01"
+    }
+  ],
+  "users": [
+    {
+      "id": "usr_aigerim",
+      "familyId": "fam_001",
+      "fullName": "Aigerim Serikkyzy",
+      "email": "aigerim@family.kz",
+      "role": "owner",
+      "createdAt": "2026-06-01"
+    },
+    {
+      "id": "usr_dias",
+      "familyId": "fam_001",
+      "fullName": "Dias Almasov",
+      "email": "dias@family.kz",
+      "role": "admin",
+      "createdAt": "2026-06-01"
+    },
+    {
+      "id": "usr_madina",
+      "familyId": "fam_001",
+      "fullName": "Madina Diaskyzy",
+      "email": "madina@family.kz",
+      "role": "member",
+      "createdAt": "2026-06-05"
+    },
+    {
+      "id": "usr_bekzat",
+      "familyId": "fam_001",
+      "fullName": "Bekzat Serikuly",
+      "email": "bekzat@family.kz",
+      "role": "viewer",
+      "createdAt": "2026-06-05"
+    }
+  ],
+  "preferences": [
+    {
+      "userId": "usr_aigerim",
+      "language": "en",
+      "monthlyReminderDay": 10
+    },
+    {
+      "userId": "usr_dias",
+      "language": "ru",
+      "monthlyReminderDay": 10
+    },
+    {
+      "userId": "usr_madina",
+      "language": "kk",
+      "monthlyReminderDay": 5
+    },
+    {
+      "userId": "usr_bekzat",
+      "language": "ru",
+      "monthlyReminderDay": 15
+    }
+  ],
+  "categories": [
+    {
+      "id": "cat_salary",
+      "familyId": "fam_001",
+      "name": "Salary",
+      "type": "income",
+      "color": "#16a34a",
+      "icon": "wallet",
+      "isActive": true
+    },
+    {
+      "id": "cat_freelance",
+      "familyId": "fam_001",
+      "name": "Freelance",
+      "type": "income",
+      "color": "#0891b2",
+      "icon": "laptop",
+      "isActive": true
+    },
+    {
+      "id": "cat_scholarship",
+      "familyId": "fam_001",
+      "name": "Scholarship",
+      "type": "income",
+      "color": "#7c3aed",
+      "icon": "cap",
+      "isActive": true
+    },
+    {
+      "id": "cat_groceries",
+      "familyId": "fam_001",
+      "name": "Groceries",
+      "type": "expense",
+      "color": "#ea580c",
+      "icon": "cart",
+      "isActive": true
+    },
+    {
+      "id": "cat_utilities",
+      "familyId": "fam_001",
+      "name": "Utilities",
+      "type": "expense",
+      "color": "#ca8a04",
+      "icon": "bolt",
+      "isActive": true
+    },
+    {
+      "id": "cat_transport",
+      "familyId": "fam_001",
+      "name": "Transport",
+      "type": "expense",
+      "color": "#2563eb",
+      "icon": "car",
+      "isActive": true
+    },
+    {
+      "id": "cat_education",
+      "familyId": "fam_001",
+      "name": "Education",
+      "type": "expense",
+      "color": "#db2777",
+      "icon": "book",
+      "isActive": true
+    },
+    {
+      "id": "cat_health",
+      "familyId": "fam_001",
+      "name": "Health",
+      "type": "expense",
+      "color": "#dc2626",
+      "icon": "heart",
+      "isActive": true
+    },
+    {
+      "id": "cat_entertainment",
+      "familyId": "fam_001",
+      "name": "Entertainment",
+      "type": "expense",
+      "color": "#9333ea",
+      "icon": "film",
+      "isActive": true
+    },
+    {
+      "id": "cat_clothing",
+      "familyId": "fam_001",
+      "name": "Clothing",
+      "type": "expense",
+      "color": "#0d9488",
+      "icon": "shirt",
+      "isActive": true
+    }
+  ],
+  "accounts": [
+    {
+      "id": "acc_cash",
+      "familyId": "fam_001",
+      "name": "Cash wallet",
+      "type": "cash",
+      "balance": 84000
+    },
+    {
+      "id": "acc_kaspi",
+      "familyId": "fam_001",
+      "name": "Kaspi Gold",
+      "type": "card",
+      "balance": 412500
+    },
+    {
+      "id": "acc_halyk",
+      "familyId": "fam_001",
+      "name": "Halyk savings",
+      "type": "bank",
+      "balance": 1250000
+    },
+    {
+      "id": "acc_mobile",
+      "familyId": "fam_001",
+      "name": "Mobile balance",
+      "type": "mobile",
+      "balance": 6200
+    }
+  ],
+  "tags": [
+    {
+      "id": "tag_weekly",
+      "familyId": "fam_001",
+      "label": "weekly shopping"
+    },
+    {
+      "id": "tag_kids",
+      "familyId": "fam_001",
+      "label": "kids"
+    },
+    {
+      "id": "tag_urgent",
+      "familyId": "fam_001",
+      "label": "urgent"
+    },
+    {
+      "id": "tag_online",
+      "familyId": "fam_001",
+      "label": "online"
+    },
+    {
+      "id": "tag_gift",
+      "familyId": "fam_001",
+      "label": "gift"
+    },
+    {
+      "id": "tag_bills",
+      "familyId": "fam_001",
+      "label": "bills"
+    }
+  ],
+  "transactionTags": [
+    {
+      "transactionId": "tx_2026-06_cat_salary_5_0",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_salary_5_1",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_freelance_20_2",
+      "tagId": "tag_online"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_utilities_10_3",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_groceries_3_4",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_groceries_9_5",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_groceries_17_6",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_groceries_17_6",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_groceries_25_7",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_health_18_13",
+      "tagId": "tag_urgent"
+    },
+    {
+      "transactionId": "tx_2026-06_cat_education_1_15",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_salary_5_16",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_salary_5_17",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_utilities_10_18",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_3_19",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_9_20",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_9_20",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_17_21",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_17_21",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_25_22",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-07_cat_groceries_25_22",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_salary_5_29",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_salary_5_30",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_freelance_20_31",
+      "tagId": "tag_online"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_utilities_10_32",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_groceries_3_33",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_groceries_9_34",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_groceries_9_34",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_groceries_17_35",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-08_cat_groceries_25_36",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_salary_5_43",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_salary_5_44",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_scholarship_12_45",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_utilities_10_46",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_groceries_3_47",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_groceries_9_48",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_groceries_17_49",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_groceries_17_49",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_groceries_25_50",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-09_cat_education_1_57",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_salary_5_58",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_salary_5_59",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_utilities_10_60",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_3_61",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_3_61",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_9_62",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_9_62",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_17_63",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_17_63",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_groceries_25_64",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_entertainment_13_68",
+      "tagId": "tag_gift"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_entertainment_27_69",
+      "tagId": "tag_gift"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_health_18_70",
+      "tagId": "tag_urgent"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_education_1_72",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-10_cat_entertainment_28_73",
+      "tagId": "tag_online"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_groceries_1_74",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_groceries_2_76",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_groceries_2_76",
+      "tagId": "tag_kids"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_entertainment_3_77",
+      "tagId": "tag_online"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_freelance_3_78",
+      "tagId": "tag_online"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_utilities_4_79",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_groceries_4_80",
+      "tagId": "tag_weekly"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_health_4_81",
+      "tagId": "tag_urgent"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_salary_5_82",
+      "tagId": "tag_bills"
+    },
+    {
+      "transactionId": "tx_2026-11_cat_salary_5_83",
+      "tagId": "tag_bills"
+    }
+  ],
+  "transactions": [
+    {
+      "id": "tx_2026-06_cat_salary_5_0",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "income",
+      "amount": 287800,
+      "description": "Monthly salary",
+      "date": "2026-06-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_salary_5_1",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 328800,
+      "description": "Monthly salary",
+      "date": "2026-06-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_freelance_20_2",
+      "familyId": "fam_001",
+      "categoryId": "cat_freelance",
+      "accountId": "acc_halyk",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 101700,
+      "description": "Data cleaning task",
+      "date": "2026-06-20",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_utilities_10_3",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 26600,
+      "description": "Electricity bill",
+      "date": "2026-06-10",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_groceries_3_4",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 35100,
+      "description": "Fruit and vegetables",
+      "date": "2026-06-03",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_groceries_9_5",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 40600,
+      "description": "Sadykhan market",
+      "date": "2026-06-09",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_groceries_17_6",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 21100,
+      "description": "Magnit grocery run",
+      "date": "2026-06-17",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_groceries_25_7",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 15100,
+      "description": "Small cart at 32 Ait",
+      "date": "2026-06-25",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-06_cat_transport_6_8",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 19300,
+      "description": "Taxi to university",
+      "date": "2026-06-06",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_transport_14_9",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 14500,
+      "description": "Gas station",
+      "date": "2026-06-14",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_transport_22_10",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 16700,
+      "description": "Gas station",
+      "date": "2026-06-22",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_entertainment_13_11",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 22600,
+      "description": "Streaming subscription",
+      "date": "2026-06-13",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_entertainment_27_12",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 3500,
+      "description": "Cinema with family",
+      "date": "2026-06-27",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_health_18_13",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 41700,
+      "description": "Family check-up",
+      "date": "2026-06-18",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_clothing_21_14",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 39500,
+      "description": "School uniform",
+      "date": "2026-06-21",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-06_cat_education_1_15",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "accountId": "acc_halyk",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 91200,
+      "description": "Textbooks",
+      "date": "2026-06-01",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_salary_5_16",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "income",
+      "amount": 292600,
+      "description": "Monthly salary",
+      "date": "2026-07-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_salary_5_17",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 311800,
+      "description": "Monthly salary",
+      "date": "2026-07-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_utilities_10_18",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 27100,
+      "description": "Internet and TV",
+      "date": "2026-07-10",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_groceries_3_19",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 33700,
+      "description": "Fruit and vegetables",
+      "date": "2026-07-03",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_groceries_9_20",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 38800,
+      "description": "Small cart at 32 Ait",
+      "date": "2026-07-09",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_groceries_17_21",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 10700,
+      "description": "Fruit and vegetables",
+      "date": "2026-07-17",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_groceries_25_22",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 5900,
+      "description": "Small cart at 32 Ait",
+      "date": "2026-07-25",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-07_cat_transport_6_23",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 15500,
+      "description": "Car wash and maintenance",
+      "date": "2026-07-06",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-07_cat_transport_14_24",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 19600,
+      "description": "Car wash and maintenance",
+      "date": "2026-07-14",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-07_cat_transport_22_25",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 3300,
+      "description": "Car wash and maintenance",
+      "date": "2026-07-22",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-07_cat_entertainment_13_26",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 8400,
+      "description": "Streaming subscription",
+      "date": "2026-07-13",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-07_cat_entertainment_27_27",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 14800,
+      "description": "Concert tickets",
+      "date": "2026-07-27",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-07_cat_health_18_28",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 22100,
+      "description": "Family check-up",
+      "date": "2026-07-18",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_salary_5_29",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "income",
+      "amount": 298200,
+      "description": "Monthly salary",
+      "date": "2026-08-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_salary_5_30",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 330100,
+      "description": "Monthly salary",
+      "date": "2026-08-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_freelance_20_31",
+      "familyId": "fam_001",
+      "categoryId": "cat_freelance",
+      "accountId": "acc_halyk",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 36900,
+      "description": "Website project",
+      "date": "2026-08-20",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_utilities_10_32",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 32100,
+      "description": "Kaspi utility payments",
+      "date": "2026-08-10",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_groceries_3_33",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 23000,
+      "description": "Fruit and vegetables",
+      "date": "2026-08-03",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_groceries_9_34",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 13700,
+      "description": "Fruit and vegetables",
+      "date": "2026-08-09",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_groceries_17_35",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 38700,
+      "description": "Sadykhan market",
+      "date": "2026-08-17",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_groceries_25_36",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 32200,
+      "description": "Weekly groceries",
+      "date": "2026-08-25",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-08_cat_transport_6_37",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 4300,
+      "description": "Bus pass",
+      "date": "2026-08-06",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_transport_14_38",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 15000,
+      "description": "Bus pass",
+      "date": "2026-08-14",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_transport_22_39",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 11800,
+      "description": "Car wash and maintenance",
+      "date": "2026-08-22",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_entertainment_13_40",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 23600,
+      "description": "Streaming subscription",
+      "date": "2026-08-13",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_entertainment_27_41",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 10200,
+      "description": "Streaming subscription",
+      "date": "2026-08-27",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-08_cat_health_18_42",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 11600,
+      "description": "Family check-up",
+      "date": "2026-08-18",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_salary_5_43",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "income",
+      "amount": 298500,
+      "description": "Monthly salary",
+      "date": "2026-09-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_salary_5_44",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 290500,
+      "description": "Monthly salary",
+      "date": "2026-09-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_scholarship_12_45",
+      "familyId": "fam_001",
+      "categoryId": "cat_scholarship",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "income",
+      "amount": 74000,
+      "description": "Semester scholarship",
+      "date": "2026-09-12",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_utilities_10_46",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 31800,
+      "description": "Electricity bill",
+      "date": "2026-09-10",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_groceries_3_47",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 30100,
+      "description": "Small cart at 32 Ait",
+      "date": "2026-09-03",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_groceries_9_48",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 9400,
+      "description": "Sadykhan market",
+      "date": "2026-09-09",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_groceries_17_49",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 18000,
+      "description": "Weekly groceries",
+      "date": "2026-09-17",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_groceries_25_50",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 4900,
+      "description": "Weekly groceries",
+      "date": "2026-09-25",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-09_cat_transport_6_51",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 13700,
+      "description": "Bus pass",
+      "date": "2026-09-06",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_transport_14_52",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 10800,
+      "description": "Bus pass",
+      "date": "2026-09-14",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_transport_22_53",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 6900,
+      "description": "Car wash and maintenance",
+      "date": "2026-09-22",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_entertainment_13_54",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 6900,
+      "description": "Cinema with family",
+      "date": "2026-09-13",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_entertainment_27_55",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 15900,
+      "description": "Cinema with family",
+      "date": "2026-09-27",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_health_18_56",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 38000,
+      "description": "Family check-up",
+      "date": "2026-09-18",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-09_cat_education_1_57",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "accountId": "acc_halyk",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 40700,
+      "description": "English course",
+      "date": "2026-09-01",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_salary_5_58",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "income",
+      "amount": 308000,
+      "description": "Monthly salary",
+      "date": "2026-10-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_salary_5_59",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 303900,
+      "description": "Monthly salary",
+      "date": "2026-10-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_utilities_10_60",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 12900,
+      "description": "Electricity bill",
+      "date": "2026-10-10",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_groceries_3_61",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 23400,
+      "description": "Weekly groceries",
+      "date": "2026-10-03",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_groceries_9_62",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 38100,
+      "description": "Sadykhan market",
+      "date": "2026-10-09",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_groceries_17_63",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 40200,
+      "description": "Weekly groceries",
+      "date": "2026-10-17",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_groceries_25_64",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 37300,
+      "description": "Magnit grocery run",
+      "date": "2026-10-25",
+      "recurrence": "weekly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_transport_6_65",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 14400,
+      "description": "Gas station",
+      "date": "2026-10-06",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_transport_14_66",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_cash",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 8500,
+      "description": "Bus pass",
+      "date": "2026-10-14",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_transport_22_67",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 25100,
+      "description": "Car wash and maintenance",
+      "date": "2026-10-22",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_entertainment_13_68",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 8500,
+      "description": "Cafe with friends",
+      "date": "2026-10-13",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_entertainment_27_69",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 23800,
+      "description": "Cinema with family",
+      "date": "2026-10-27",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_health_18_70",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 47800,
+      "description": "Vitamins",
+      "date": "2026-10-18",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_clothing_21_71",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 37300,
+      "description": "Winter jacket",
+      "date": "2026-10-21",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-10_cat_education_1_72",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "accountId": "acc_halyk",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 105600,
+      "description": "University term fee",
+      "date": "2026-10-01",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-10_cat_entertainment_28_73",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_cash",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 4600,
+      "description": "Streaming subscription",
+      "date": "2026-10-28",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_groceries_1_74",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_cash",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 6300,
+      "description": "Fruit and vegetables",
+      "date": "2026-11-01",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_transport_2_75",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "accountId": "acc_mobile",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 17500,
+      "description": "Car wash and maintenance",
+      "date": "2026-11-02",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_groceries_2_76",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "expense",
+      "amount": 41200,
+      "description": "Small cart at 32 Ait",
+      "date": "2026-11-02",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_entertainment_3_77",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "accountId": "acc_cash",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 9200,
+      "description": "Cafe with friends",
+      "date": "2026-11-03",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_freelance_3_78",
+      "familyId": "fam_001",
+      "categoryId": "cat_freelance",
+      "accountId": "acc_halyk",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 64000,
+      "description": "Data cleaning task",
+      "date": "2026-11-03",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_utilities_4_79",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 22900,
+      "description": "Water and heating",
+      "date": "2026-11-04",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-11_cat_groceries_4_80",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "expense",
+      "amount": 24100,
+      "description": "Small cart at 32 Ait",
+      "date": "2026-11-04",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_health_4_81",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_madina",
+      "type": "expense",
+      "amount": 18900,
+      "description": "Dentist visit",
+      "date": "2026-11-04",
+      "recurrence": "none",
+      "isRecurring": false
+    },
+    {
+      "id": "tx_2026-11_cat_salary_5_82",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_dias",
+      "type": "income",
+      "amount": 333900,
+      "description": "Monthly salary",
+      "date": "2026-11-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    },
+    {
+      "id": "tx_2026-11_cat_salary_5_83",
+      "familyId": "fam_001",
+      "categoryId": "cat_salary",
+      "accountId": "acc_kaspi",
+      "createdBy": "usr_aigerim",
+      "type": "income",
+      "amount": 303200,
+      "description": "Monthly salary",
+      "date": "2026-11-05",
+      "recurrence": "monthly",
+      "isRecurring": true
+    }
+  ],
+  "budgets": [
+    {
+      "id": "bud_2026-06_cat_groceries",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "period": "2026-06",
+      "limitAmount": 160000
+    },
+    {
+      "id": "bud_2026-06_cat_utilities",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "period": "2026-06",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-06_cat_transport",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "period": "2026-06",
+      "limitAmount": 45000
+    },
+    {
+      "id": "bud_2026-06_cat_education",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "period": "2026-06",
+      "limitAmount": 140000
+    },
+    {
+      "id": "bud_2026-06_cat_health",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "period": "2026-06",
+      "limitAmount": 50000
+    },
+    {
+      "id": "bud_2026-06_cat_entertainment",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "period": "2026-06",
+      "limitAmount": 35000
+    },
+    {
+      "id": "bud_2026-06_cat_clothing",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "period": "2026-06",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-07_cat_groceries",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "period": "2026-07",
+      "limitAmount": 160000
+    },
+    {
+      "id": "bud_2026-07_cat_utilities",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "period": "2026-07",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-07_cat_transport",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "period": "2026-07",
+      "limitAmount": 45000
+    },
+    {
+      "id": "bud_2026-07_cat_education",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "period": "2026-07",
+      "limitAmount": 140000
+    },
+    {
+      "id": "bud_2026-07_cat_health",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "period": "2026-07",
+      "limitAmount": 50000
+    },
+    {
+      "id": "bud_2026-07_cat_entertainment",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "period": "2026-07",
+      "limitAmount": 35000
+    },
+    {
+      "id": "bud_2026-07_cat_clothing",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "period": "2026-07",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-08_cat_groceries",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "period": "2026-08",
+      "limitAmount": 160000
+    },
+    {
+      "id": "bud_2026-08_cat_utilities",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "period": "2026-08",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-08_cat_transport",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "period": "2026-08",
+      "limitAmount": 45000
+    },
+    {
+      "id": "bud_2026-08_cat_education",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "period": "2026-08",
+      "limitAmount": 140000
+    },
+    {
+      "id": "bud_2026-08_cat_health",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "period": "2026-08",
+      "limitAmount": 50000
+    },
+    {
+      "id": "bud_2026-08_cat_entertainment",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "period": "2026-08",
+      "limitAmount": 35000
+    },
+    {
+      "id": "bud_2026-08_cat_clothing",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "period": "2026-08",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-09_cat_groceries",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "period": "2026-09",
+      "limitAmount": 160000
+    },
+    {
+      "id": "bud_2026-09_cat_utilities",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "period": "2026-09",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-09_cat_transport",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "period": "2026-09",
+      "limitAmount": 45000
+    },
+    {
+      "id": "bud_2026-09_cat_education",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "period": "2026-09",
+      "limitAmount": 140000
+    },
+    {
+      "id": "bud_2026-09_cat_health",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "period": "2026-09",
+      "limitAmount": 50000
+    },
+    {
+      "id": "bud_2026-09_cat_entertainment",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "period": "2026-09",
+      "limitAmount": 35000
+    },
+    {
+      "id": "bud_2026-09_cat_clothing",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "period": "2026-09",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-10_cat_groceries",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "period": "2026-10",
+      "limitAmount": 160000
+    },
+    {
+      "id": "bud_2026-10_cat_utilities",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "period": "2026-10",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-10_cat_transport",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "period": "2026-10",
+      "limitAmount": 45000
+    },
+    {
+      "id": "bud_2026-10_cat_education",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "period": "2026-10",
+      "limitAmount": 140000
+    },
+    {
+      "id": "bud_2026-10_cat_health",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "period": "2026-10",
+      "limitAmount": 50000
+    },
+    {
+      "id": "bud_2026-10_cat_entertainment",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "period": "2026-10",
+      "limitAmount": 35000
+    },
+    {
+      "id": "bud_2026-10_cat_clothing",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "period": "2026-10",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-11_cat_groceries",
+      "familyId": "fam_001",
+      "categoryId": "cat_groceries",
+      "period": "2026-11",
+      "limitAmount": 160000
+    },
+    {
+      "id": "bud_2026-11_cat_utilities",
+      "familyId": "fam_001",
+      "categoryId": "cat_utilities",
+      "period": "2026-11",
+      "limitAmount": 40000
+    },
+    {
+      "id": "bud_2026-11_cat_transport",
+      "familyId": "fam_001",
+      "categoryId": "cat_transport",
+      "period": "2026-11",
+      "limitAmount": 45000
+    },
+    {
+      "id": "bud_2026-11_cat_education",
+      "familyId": "fam_001",
+      "categoryId": "cat_education",
+      "period": "2026-11",
+      "limitAmount": 140000
+    },
+    {
+      "id": "bud_2026-11_cat_health",
+      "familyId": "fam_001",
+      "categoryId": "cat_health",
+      "period": "2026-11",
+      "limitAmount": 50000
+    },
+    {
+      "id": "bud_2026-11_cat_entertainment",
+      "familyId": "fam_001",
+      "categoryId": "cat_entertainment",
+      "period": "2026-11",
+      "limitAmount": 35000
+    },
+    {
+      "id": "bud_2026-11_cat_clothing",
+      "familyId": "fam_001",
+      "categoryId": "cat_clothing",
+      "period": "2026-11",
+      "limitAmount": 40000
+    }
+  ]
+}

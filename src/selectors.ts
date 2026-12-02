@@ -1,6 +1,23 @@
 import type { DB, Lang, Transaction } from "./types";
 import { periodOf } from "./types";
 
+
+export function familyDb(db: DB, familyId: string): DB {
+  const transactions = db.transactions.filter((t) => t.familyId === familyId);
+  const ids = new Set(transactions.map((t) => t.id));
+  return {
+    families: db.families.filter((f) => f.id === familyId),
+    users: db.users.filter((u) => u.familyId === familyId),
+    preferences: db.preferences.filter((p) => db.users.some((u) => u.id === p.userId && u.familyId === familyId)),
+    categories: db.categories.filter((c) => c.familyId === familyId),
+    accounts: db.accounts.filter((a) => a.familyId === familyId),
+    tags: db.tags.filter((t) => t.familyId === familyId),
+    transactionTags: db.transactionTags.filter((link) => ids.has(link.transactionId)),
+    transactions,
+    budgets: db.budgets.filter((b) => b.familyId === familyId),
+  };
+}
+
 export function formatMoney(amount: number, currency: string, lang: Lang): string {
   const locale = lang === "kk" ? "ru-RU" : lang === "ru" ? "ru-RU" : "en-US";
   try {

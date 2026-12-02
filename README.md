@@ -1,98 +1,109 @@
-# Family Budget Tracker · Team 4
+# Family Budget Tracker
 
-KBTU INFT3107 "Basics of information systems", approved topic 8: *Track household
-income and expenses*. One family records a money movement and the system turns it
-into a balance, a budget position and a report, in three languages, with four roles.
+INFT3107 Basics of Information Systems - lecture **Thursday, 8:00-11:00**.
+Group: **KBTU, IT bachelor, year 3 (24B stream), course section INFT3107**.
+Team number: **4**. Project name: **Family Budget Tracker** (approved topic 8,
+*Track household income and expenses*).
 
-## Run it
+Public repository: https://github.com/SmeshTV/bis-family-budget
+
+## Who did what
+
+Student ID, GitHub username, contribution - as the end-term checklist asks.
+Every member commits from their own account.
+
+| Student ID | GitHub username | My contribution (what I own in this repository) |
+| --- | --- | --- |
+| 24B031623 | _fill-in_ | Gamification: points, streaks, badges, leaderboard, family goal, shareable period summary (`src/gamify.ts`, `tests/gamification.ts`) |
+| 24B031671 | _fill-in_ | One-line entry and smart hints: the sentence parser and history-based suggestions (`src/oneLine.ts`, `src/hints.ts`, `tests/one_line.ts`, `tests/smart_hints.ts`) |
+| 24B031816 | _fill-in_ | Bank statements CSV/XLSX, shop lists, category memory, manual category choice, overspend warning (`src/xlsx.ts`, `src/shops.ts`, `src/categoryMemory.ts`, `src/overspend.ts`) |
+| 24B031594 | _fill-in_ | Cross-family protection and onboarding: RLS design, family scope guards, invite-code joining, password recovery (`supabase/schema.sql`, `src/access.ts`, `tests/rls_live.ts`, `src/remote.ts`) |
+| 24B031935 | `SmeshTV` | Registration checks, deployment (Netlify, InfinityFree, Supabase), personal statistics, activity tracking and retention warning (`src/register.ts`, `src/personalStats.ts`, `src/activity.ts`) |
+
+## What the system does
+
+One family records a money movement and the system turns it into a balance, a
+budget position and a report - in three languages, with four roles.
+
+- Sign in with four roles (owner, admin, member, viewer); the permission
+  matrix is enforced in the UI, in the client store and in PostgreSQL RLS.
+- Add, edit and delete income and expense; duplicate control by movement
+  fingerprint; one-line entry parses a whole sentence.
+- Monthly budget limits with usage percentages and an **overspend warning
+  before the row is written** - in the form, the one-line draft and the bank
+  import preview.
+- Reports: category share, six-month trend, shop list, per-member monthly
+  statistics with status (new/active/inactive) and an activity/retention
+  clock that warns long-silent members before any data can be removed.
+- Cross-entity search; admin panel with full CRUD; bank statement import
+  (Kaspi/Halyk CSV and XLSX) with per-row decisions and category memory.
+- Registration with live checks, joining a family by invite code, forgotten
+  password recovery through Supabase Auth.
+- **Offline-first**: boots with a deterministic demo dataset (seed 20261105)
+  stored in localStorage; no sign-up and no network are needed for the demo.
+- English, Russian and Kazakh interfaces.
+
+## How to run it
 
 ```bash
 npm install
 npm run dev          # http://localhost:5173
 ```
 
-Live site: `https://kbtu-family-budget.netlify.app` (Supabase-backed, see Deploy status).
+No `.env` needed: without `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
+(see `.env.example`) the app runs on the built-in dataset. Pick any of the
+four demo accounts on the login screen; the role controls what you can do.
 
-No sign-up and no network are needed: the app boots with a deterministic demo dataset
-(seed 20261105) and stores every edit in `localStorage`. Pick any of the four demo
-accounts on the login screen; the role controls what you are allowed to do.
+A single-file offline build also exists: `node scripts/inline-demo.mjs`
+packs `dist/` into one HTML that opens by double-click with no server.
 
-## Run it without installing anything
+## Status of the 4 demo components
 
-`FamilyBudgetTracker_offline_demo.html` (root of this folder) is the built site packed
-into one file. Double-click it. No npm, no server, no internet. This is the fallback the
-Task 10 rules ask for: "prepare offline data in case the network fails".
+| Component | Status | Where to see it |
+| --- | --- | --- |
+| 5+ functions working | **1 - works and is shown** | record/edit/delete, budgets+warnings, reports, import, search, gamification, statistics, registration/joining, recovery, retention |
+| Multi-language | **1 - works and is shown** | the three buttons on every screen (en/ru/kk) |
+| Search | **1 - works and is shown** | the header box: transactions, categories, members, tags |
+| Admin panel | **1 - works and is shown** | owner/admin tab: CRUD, role matrix, invite code, activity and retirement, data source |
 
-Rebuild it after changing the app:
+## Verify the batch
 
 ```bash
-npm run build
-node scripts/inline-demo.mjs FamilyBudgetTracker_offline_demo.html
+npm test           # 245 passed, 0 failed
+npm run lint       # 0 errors, 8 warnings
+npm run build      # one JS + one CSS bundle
+npm run docs:stats # every demo number quoted in the documents
+npm run test:live  # adds the 20 live PostgreSQL checks (needs .env.local)
 ```
 
-## What is in the box
+## Repository map
 
 | Path | What it is |
 | --- | --- |
-| `src/App.tsx` | session, language and view routing |
-| `src/store.tsx` | the context store, atomic mutations, `localStorage` persistence |
-| `src/seed.ts` | the demo family: 4 members, 10 categories, 4 accounts, 84 transactions, 42 budget rows, 6 tags |
-| `src/views.tsx` | dashboard, transactions, budgets, reports, admin panel, search overlay |
-| `src/selectors.ts` | derived totals: balances, budget usage, category spending |
-| `src/i18n.ts` | English, Russian, Kazakh dictionaries |
-| `src/types.ts` | domain types plus the `PERMISSIONS` role matrix |
-| `src/remote.ts` | Supabase Auth sign-in, the PostgREST read path and the write outbox |
-| `supabase/schema.sql` | 9 tables, 18 row-level-security policies, 5 functions, 2 triggers, 2 views |
-| `supabase/seed.sql` | the same demo data as SQL, produced by `scripts/export-sql.mjs` |
-| `docs/` | Task 09 and Task 10 deliverables, per-member defence briefs, diagrams |
+| `src/` | the application (store, views, feature modules, i18n) |
+| `supabase/` | schema.sql (9 tables, 18 RLS policies, RPCs), seed.sql, migrations |
+| `seed/` | `demo-data.json` - the exact demo dataset, regenerated by `npm run export:seed` |
+| `tests/` | the custom test runner and all suites (no Jest/Vitest needed) |
+| `docs/` | weekly write-ups, diagrams, `endterm/` analysis documents |
+| `scripts/` | stats, seed/SQL exporters, offline-demo packer |
+| `AI_USAGE.md` | which AI tool did what, and what was checked afterwards |
+| `.env.example` | the two public Supabase variables; real values stay in `.env.local` |
 
-## Functionality demonstrated at the defence
+## Live deployment
 
-Authentication with four roles, add and edit income and expense, budget limits with
-over-spend warnings, reports, cross-entity search, admin panel with CRUD, three-language
-UI, an offline-first store, and a documented Postgres schema that mirrors the same rules
-in row-level security.
+- **Netlify** - https://kbtu-family-budget.netlify.app
+- **InfinityFree** - https://family-budget.infinityfreeapp.com
+- **Supabase** - project `kbtu-family-budget` (`bczpcuwphnpxragwpgga`,
+  eu-central-1): schema, seed and all migrations applied; 20 live checks
+  green, including the anonymous invite lookup.
 
-## Deploy status
+The four demo sign-in e-mails are `aigerim@family.kz`, `dias@family.kz`,
+`madina@family.kz`, `bekzat@family.kz` (owner, admin, member, viewer). The
+shared classroom password is handed out in the course chat and deliberately
+not printed in this repository, per the end-term rule.
 
-Both halves are live and were verified against the running services, not only against the
-local machine:
-
-- **Netlify** - `https://kbtu-family-budget.netlify.app`, serving the production `dist`
-  build with the Supabase keys baked in at build time.
-- **Supabase** - project `kbtu-family-budget` (`bczpcuwphnpxragwpgga`, eu-central-1).
-  `supabase/schema.sql` and `supabase/seed.sql` are applied to the real PostgreSQL
-  instance, so the cloud holds the same data as the offline demo: 1 family, 4 members,
-  4 preference rows, 10 categories, 4 accounts, 6 tags, 84 transactions, 65 tag links and
-  42 budget rows, with the accounts reconciled to 84 000 / 412 500 / 1 250 000 / 6 200 KZT.
-- **Row level security** - 18 policies are active. Reading with the anon key alone returns
-  zero rows; reading after a sign-in returns the household's rows. Verified live: owner and
-  admin reads return 84 transactions, a viewer posting a transaction is refused with HTTP
-  403 (`42501: new row violates row-level security policy`), and a member's tag insert
-  written from the running app landed in PostgreSQL and was read back.
-
-The keys used by the browser build are the public `anon` key plus the project URL, kept in
-`.env.local` (git-ignored, never committed). The database password, the `service_role` key
-and the dashboard session were handled inside the authenticated browser tab only.
-
-To repeat the deployment from a clean machine: create the project, run `schema.sql` then
-`seed.sql` in the SQL editor, create the four auth users in Authentication (e-mail and
-password below), then rebuild with `.env.local` present and `npx netlify deploy --prod
---dir=dist --no-build`.
-
-## Demo logins for the cloud project
-
-These four accounts exist only in the class demo project and protect no real data. The
-same password is used by all four so the family can sign in during the defence.
-
-| Member | E-mail | Role | Password |
-| --- | --- | --- | --- |
-| Aigerim Serikkyzy | `aigerim@family.kz` | owner | `family2026` |
-| Dias Almasov | `dias@family.kz` | admin | `family2026` |
-| Madina Diaskyzy | `madina@family.kz` | member | `family2026` |
-| Bekzat Serikuly | `bekzat@family.kz` | viewer | `family2026` |
-
-Sign in on Admin panel -> Data source. The token is kept in `localStorage` under
-`fbt.auth.v1`, so the browser reconnects on the next opening until the token expires.
-The app is offline-first regardless: if the network or the project is unavailable, it
-stays on the dataset stored in the browser and only the status badge changes.
+To reproduce the deployment from a clean machine: create the project, run
+`supabase/schema.sql`, `supabase/seed.sql` and the files under
+`supabase/migrations/` in the SQL editor, create the auth users, copy
+`.env.example` to `.env.local` with your public values, then
+`npm run build` and deploy `dist/`.

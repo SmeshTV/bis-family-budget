@@ -21,6 +21,7 @@ import {
   leaderboard,
   loadGoal,
   saveGoal,
+  shareSummary,
   streakOn,
   totalPoints,
 } from "../src/gamify";
@@ -307,4 +308,20 @@ test("gamification", "a device without storage still has no goal, not a crash", 
   assertEqual(loadGoal("fam_001"), 0, "nothing was ever typed in here");
   assertEqual(saveGoal("fam_001", 250000), 250000, "the helper answers with the number it stored");
   assertEqual(saveGoal("fam_001", -5), 0, "a negative goal is cleared, not kept");
+});
+
+test("gamification", "the period result can be copied as one family message", () => {
+  const rows = recorded([
+    [OWNER, "2026-11-05", 300000, "income"],
+    [OWNER, "2026-11-06", 120000],
+    [ADMIN, "2026-11-07", 30000],
+  ]);
+  const scoped = withRows(rows);
+  const board = leaderboard(scoped, TODAY, PERIOD, "ru", db.families[0].id);
+  const text = shareSummary({ db: scoped, board, familyName: "Serik family", period: PERIOD, lang: "ru", currency: "KZT" });
+  assert(text.includes("Serik family"), "the message names the household");
+  assert(text.includes("2026-11"), "and the period it describes");
+  assert(text.includes("Aigerim Serikkyzy"), "the real leaderboard name is used");
+  assert(text.includes((150_000).toLocaleString("ru-RU")), "the net result is the same number as the card");
+  assert(!text.includes("usr_"), "no internal ids are copied into a chat");
 });

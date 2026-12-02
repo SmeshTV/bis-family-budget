@@ -1,6 +1,6 @@
 /*
  * The numbers quoted in docs/checklist_filter_search_budget.md,
- * docs/bank_import_analysis.md and docs/Task12_each_member_did_EN_RU.md,
+ * docs/bank_import_analysis.md and docs/Task13_each_member_did_EN_RU.md,
  * printed from the real demo dataset instead of typed by hand. Run it with:
  *
  *   npx esbuild scripts/stats.ts --bundle --format=esm --platform=node --outfile=.build/stats.mjs
@@ -24,6 +24,11 @@ import { parseLines, draftIsComplete, type OneLineContext } from "../src/oneLine
 import { statementFileKind, statementTextFromBytes, textToGrid, writeWorkbook } from "../src/xlsx";
 import { categoryTotals, ledgerOf, placeList } from "../src/shops";
 import { activityFor, badgesFor, bestStreak, budgetOutcomes, familyGoal, leaderboard, streakOn, totalPoints } from "../src/gamify";
+import { memberStatistics, memberStatus } from "../src/personalStats";
+import { memberActivities } from "../src/activity";
+import { overspendWarning } from "../src/overspend";
+import { hintsForDraft, applySmartHint } from "../src/hints";
+import { putCategoryChoice, recalledCategory } from "../src/categoryMemory";
 
 const db = buildSeedDb();
 const all = db.transactions;
@@ -195,3 +200,62 @@ console.log("\n--- one household cannot see another");
 console.log(`board for this device=${board.length} members, board asked for a family that is not here=${leaderboard(db, TODAY, PERIOD, "ru", "fam_does_not_exist").length}`);
 console.log(`shops of a second family on the same database=${ledgerOf(db, "fam_does_not_exist").length} rows`);
 console.log(`budget limits measured for the wrong family=${budgetOutcomes(db, PERIOD, "fam_does_not_exist").length}`);
+
+console.log("\n--- personal status and statistics");
+for (const user of db.users.filter((row) => row.familyId === FAMILY)) {
+  const stats = memberStatistics(db, user.id, PERIOD);
+  if (!stats) continue;
+  const flow = stats.income + stats.expense;
+  const incomeShare = flow > 0 ? Math.round(stats.income / flow * 100) : 0;
+  console.log(
+    `${stats.name.padEnd(20)} status=${memberStatus(db, user.id, PERIOD)!.padEnd(8)} ` +
+      `income=${String(stats.income).padStart(7)} expense=${String(stats.expense).padStart(7)} ` +
+      `net=${String(stats.net).padStart(7)} movements=${String(stats.movements).padStart(2)} ` +
+      `active_days=${String(stats.activeDays).padStart(2)} imported=${String(stats.imported).padStart(2)} ` +
+      `income_share=${String(incomeShare).padStart(3)}% top=${catName(stats.topCategoryId)}`,
+  );
+}
+console.log(`personal rows read for an unknown member=${memberStatistics(db, "member_does_not_exist", PERIOD)}`);
+
+console.log("\n--- smart suggestions from existing movements");
+const hintDraft = parseLines(lines[0], lineCtx)[0];
+const smartHints = hintsForDraft(db, FAMILY, hintDraft);
+for (const hint of smartHints) {
+  console.log(`${hint.kind.padEnd(9)} value=${String(hint.value).padEnd(12)} evidence=${String(hint.count).padStart(2)} reason=${hint.reason}`);
+}
+const accountHint = smartHints.find((hint) => hint.kind === "account");
+if (accountHint) {
+  const before = hintDraft.accountId;
+  const after = applySmartHint(hintDraft, accountHint, db.categories).accountId;
+  console.log(`explicit account suggestion: ${accName(before)} -> ${accName(after)}`);
+}
+
+console.log("\n--- category memory is a suggestion only");
+const memory = putCategoryChoice({}, "Магнит", groceries.id, "expense", db.categories, "2026-11-16T09:00:00.000Z");
+const recalled = recalledCategory(memory, "Магнит", "expense", db.categories);
+console.log(`saved choices=${Object.keys(memory).length} recalled=${recalled?.name ?? "-"} wrong_type=${recalledCategory(memory, "Магнит", "income", db.categories)?.name ?? "-"}`);
+console.log(`demo ledger unchanged=${all.length} transactions`);
+
+console.log("\n--- overspend warning lands before the row does");
+const groceryBudget = db.budgets.find((b) => b.categoryId === groceries.id && b.period === PERIOD);
+if (groceryBudget) {
+  const spent = db.transactions
+    .filter((t) => t.type === "expense" && t.categoryId === groceries.id && t.date.slice(0, 7) === PERIOD)
+    .reduce((s, t) => s + t.amount, 0);
+  const fills = overspendWarning(db, { type: "expense", amount: groceryBudget.limitAmount - spent, date: `${PERIOD}-27`, categoryId: groceries.id });
+  const breaks = overspendWarning(db, { type: "expense", amount: groceryBudget.limitAmount - spent + 1, date: `${PERIOD}-27`, categoryId: groceries.id });
+  console.log(`Groceries ${PERIOD}: spent=${spent} limit=${groceryBudget.limitAmount}`);
+  console.log(`filling the limit exactly warns=${fills !== null}; one tenge more warns=${breaks !== null}${breaks ? `, over_by=${breaks.overBy}` : ""}`);
+}
+console.log(`income never warns=${overspendWarning(db, { type: "income", amount: 999_999_999, date: `${PERIOD}-27`, categoryId: groceries.id }) === null}`);
+
+console.log("\n--- smart hint for the most-used category");
+const plainDraft = parseLines("12.11 4200 Zhorjian mystery store", lineCtx)[0];
+const plain = hintsForDraft(db, FAMILY, plainDraft).find((h) => h.kind === "frequent_category");
+console.log(`merchant matches nothing, frequent hint=${plain?.label ?? "-"} evidence=${plain?.count ?? 0}`);
+
+console.log("\n--- activity and the retention clock");
+for (const a of memberActivities(db, FAMILY, {}, "2027-06-01")) {
+  console.log(`${a.name.padEnd(20)} last=${a.lastAction} days_idle=${String(a.daysIdle).padStart(3)} level=${a.level}`);
+}
+console.log(`on the demo day itself=${memberActivities(db, FAMILY, {}, TODAY).map((a) => a.level).join(",")}`);

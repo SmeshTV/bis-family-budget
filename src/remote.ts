@@ -105,6 +105,124 @@ export async function signOut(cfg: RemoteConfig, accessToken: string): Promise<v
   }
 }
 
+/* ------------------------------------------------------- password recovery */
+
+/**
+ * Ask GoTrue to e-mail a recovery link. A real deployment returns 200 whether
+ * or not the address exists, and the screen must repeat that wording back to
+ * the person: anything more specific would turn the login page into a tool for
+ * discovering which e-mails already have a household.
+ */
+export async function requestPasswordRecovery(cfg: RemoteConfig, email: string): Promise<void> {
+  const res = await fetch(`${cfg.url}/auth/v1/recover`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: cfg.anonKey },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error_description?: string; msg?: string };
+    throw new Error(body.error_description || body.msg || `recovery request failed with HTTP ${res.status}`);
+  }
+}
+
+/**
+ * What the recovery link in the e-mail carries, depending on the flow the
+ * project uses. The parser is pure so the tests can feed it real link shapes
+ * without a browser.
+ */
+export interface RecoveryTarget {
+  kind: "access_token" | "token_hash";
+  accessToken?: string;
+  tokenHash?: string;
+  type?: string;
+}
+
+export function parseRecoveryLink(href: string): RecoveryTarget | null {
+  let url: URL;
+  try {
+    url = new URL(href, "http://localhost");
+  } catch {
+    return null;
+  }
+  if (!/[?#]/.test(href)) return null;
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+  const query = url.searchParams;
+  if (hash.get("type") === "recovery" && hash.get("access_token")) {
+    return { kind: "access_token", accessToken: hash.get("access_token") ?? "", type: "recovery" };
+  }
+  const tokenHash = query.get("token_hash") ?? hash.get("token_hash");
+  const type = query.get("type") ?? hash.get("type");
+  if (tokenHash && type === "recovery") {
+    return { kind: "token_hash", tokenHash, type };
+  }
+  return null;
+}
+
+/** Turns the token_hash from the link into a session, the same shape sign-in returns. */
+export async function verifyRecoveryToken(cfg: RemoteConfig, tokenHash: string): Promise<AuthSession> {
+  const res = await fetch(`${cfg.url}/auth/v1/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: cfg.anonKey },
+    body: JSON.stringify({ type: "recovery", token_hash: tokenHash }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error_description?: string;
+    msg?: string;
+    user?: { id?: string; email?: string };
+  };
+  if (!res.ok || !body.access_token) {
+    throw new Error(body.error_description || body.msg || `recovery verification failed with HTTP ${res.status}`);
+  }
+  return {
+    accessToken: body.access_token,
+    refreshToken: body.refresh_token ?? "",
+    userId: body.user?.id ?? "",
+    email: body.user?.email ?? "",
+    expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000,
+  };
+}
+
+/** What PUT /auth/v1/user hands back: sometimes a full session, sometimes just the user. */
+export interface PasswordUpdate {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  email: string;
+  expiresIn: number;
+}
+
+/** With a recovery session (or a signed-in one) the new password is one PUT away. */
+export async function setPassword(cfg: RemoteConfig, accessToken: string, password: string): Promise<PasswordUpdate> {
+  const res = await fetch(`${cfg.url}/auth/v1/user`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", apikey: cfg.anonKey, Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ password }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    id?: string;
+    email?: string;
+    user?: { id?: string; email?: string };
+    error_description?: string;
+    msg?: string;
+  };
+  if (!res.ok) {
+    throw new Error(body.error_description || body.msg || `password update failed with HTTP ${res.status}`);
+  }
+  return {
+    accessToken: body.access_token ?? "",
+    refreshToken: body.refresh_token ?? "",
+    userId: body.user?.id ?? body.id ?? "",
+    email: body.user?.email ?? body.email ?? "",
+    expiresIn: body.expires_in ?? 3600,
+  };
+}
+
 export type OutboxOp =
   | { table: "transactions"; action: "insert" | "update" | "delete"; id: string; row?: Record<string, unknown> }
   | { table: "transaction_tags"; action: "insert" | "delete"; id: string; row?: Record<string, unknown> }
