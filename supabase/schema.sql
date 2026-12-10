@@ -273,7 +273,8 @@ create index if not exists idx_bridge_tag on transaction_tags(tag_id);
 -- ------------------------------------------------------------------ views
 -- The SELECT the team presents at the defence, kept as a view so the same
 -- query powers the Reports screen.
-create or replace view v_category_spending as
+create or replace view v_category_spending
+with (security_invoker = true) as
 select t.family_id,
        c.name                          as category,
        to_char(t.tx_date, 'YYYY-MM')   as period,
@@ -285,7 +286,8 @@ select t.family_id,
  group by t.family_id, c.name, to_char(t.tx_date, 'YYYY-MM')
  order by t.family_id, period, spent desc;
 
-create or replace view v_budget_position as
+create or replace view v_budget_position
+with (security_invoker = true) as
 select b.family_id,
        c.name              as category,
        b.period,
