@@ -264,9 +264,11 @@ export interface KnownHousehold {
   createdAt: string;
   members: KnownMember[];
   lastSeen: string;
+  /** Where this copy of the household lives: the browser's own data or Supabase. */
+  source: "offline" | "cloud";
 }
 
-export function householdsFromDb(db: DB): KnownHousehold[] {
+export function householdsFromDb(db: DB, source: "offline" | "cloud" = "offline"): KnownHousehold[] {
   const today = new Date().toISOString().slice(0, 10);
   return db.families.map((f) => ({
     familyId: f.id,
@@ -278,6 +280,7 @@ export function householdsFromDb(db: DB): KnownHousehold[] {
       .filter((u) => u.familyId === f.id)
       .map((u) => ({ id: u.id, fullName: u.fullName, email: u.email, role: u.role })),
     lastSeen: today,
+    source,
   }));
 }
 
@@ -287,7 +290,7 @@ export function householdsFromDb(db: DB): KnownHousehold[] {
  * last saw them, newest first, so their own family is the top button.
  */
 export function mergeHouseholds(known: KnownHousehold[], incoming: KnownHousehold[]): KnownHousehold[] {
-  const byId = new Map(known.map((h) => [h.familyId, h]));
+  const byId = new Map(known.map((h) => [h.familyId, { ...h, source: h.source ?? ("offline" as const) }]));
   for (const h of incoming) byId.set(h.familyId, h);
   return Array.from(byId.values()).sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
 }

@@ -230,7 +230,7 @@ function RegisterPanel({ seedCode }: { seedCode?: string }) {
 /* ------------------------------------------------------------------ login */
 
 export function Login() {
-  const { households, householdOfCode, login, lang, setLang, signInAndConnect, cloudEmail, recoverPassword, pendingRecovery, completeRecovery } = useStore();
+  const { households, householdOfCode, removeHousehold, login, lang, setLang, signInAndConnect, cloudEmail, recoverPassword, pendingRecovery, completeRecovery } = useStore();
   const t = useT();
   const cloud = remoteConfig() !== null;
   const [creds, setCreds] = useState({ email: "", password: "" });
@@ -388,6 +388,8 @@ export function Login() {
                   <div className="household-head">
                     <span className="household-name">{h.name}</span>
                     <Badge tone="neutral">{h.inviteCode}</Badge>
+                    <Badge tone={h.source === "cloud" ? "good" : "warn"}>{t(h.source === "cloud" ? "household_cloud" : "household_offline")}</Badge>
+                    <button className="household-remove" onClick={() => removeHousehold(h.familyId)}>{t("household_remove")}</button>
                   </div>
                   <ul className="account-list">
                     {h.members.map((m) => (
@@ -2034,26 +2036,28 @@ export function Admin() {
       </Card>
 
       <Card title={t("access_rights")}>
-        <table className="table matrix">
-          <thead>
-            <tr>
-              <th>{t("role")}</th>
-              {MATRIX_PERMISSIONS.map((p) => (
-                <th key={p}>{t(`perm_${p}`)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ROLES_LIST.map((r) => (
-              <tr key={r}>
-                <td>{t(`role_${r}`)}</td>
+        <div className="matrix-wrap">
+          <table className="table matrix">
+            <thead>
+              <tr>
+                <th>{t("role")}</th>
                 {MATRIX_PERMISSIONS.map((p) => (
-                  <td key={p}>{canRole(r, p) ? <Badge tone="good">{t("yes")}</Badge> : <Badge tone="bad">{t("no")}</Badge>}</td>
+                  <th key={p}>{t(`perm_${p}`)}</th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {ROLES_LIST.map((r) => (
+                <tr key={r}>
+                  <td>{t(`role_${r}`)}</td>
+                  {MATRIX_PERMISSIONS.map((p) => (
+                    <td key={p}>{canRole(r, p) ? <Badge tone="good">{t("yes")}</Badge> : <Badge tone="bad">{t("no")}</Badge>}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p className="muted small">
           {t("access_rights_note")}: {ROLES_LIST.map((r) => `${t(`role_${r}`)} = ${permissionsOf(r).length}`).join(" · ")}
         </p>

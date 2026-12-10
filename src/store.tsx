@@ -70,6 +70,8 @@ interface StoreValue {
   db: DB;
   /** Every household this device has been inside, newest first, even the ones RLS will not currently read. */
   households: KnownHousehold[];
+  /** Forget one household on this device only: no row is touched, the list is memory. */
+  removeHousehold: (familyId: string) => void;
   /** Resolves a typed invite code straight to its household, no list required. */
   householdOfCode: (code: string) => KnownHousehold | undefined;
   session: Session | null;
@@ -296,7 +298,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const remote = await fetchAll(cfg);
         cfgRef.current = cfg;
         setDb(remote);
-        setHouseholds((prev) => mergeHouseholds(prev, householdsFromDb(remote)));
+        setHouseholds((prev) => mergeHouseholds(prev, householdsFromDb(remote, "cloud")));
         setSync("live");
         setSyncMessage(
           `Live on Supabase. ${remote.transactions.length} transactions, ${remote.budgets.length} budget rows and ${remote.users.length} members read through PostgreSQL under row level security.`,
@@ -859,6 +861,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** Looks a typed code up in the households this device knows, no list required. */
   const householdOfCode = useCallback((code: string) => householdByCode(households, code), [households]);
 
+  /** Drops one entry from the device's memory; the family's rows live on untouched. */
+  const removeHousehold = useCallback((familyId: string) => {
+    setHouseholds((prev) => prev.filter((h) => h.familyId !== familyId));
+  }, []);
+
   /** A new device can resolve a code without reading any protected family table. */
   const lookupInvite = useCallback(async (code: string): Promise<InviteFamily | null> => {
     const q = normaliseInviteCode(code);
@@ -963,6 +970,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           createdAt: family.createdAt,
           members: [...(prev.find((h) => h.familyId === family.id)?.members ?? []), { id: member.id, fullName: member.fullName, email: member.email, role: member.role }],
           lastSeen: new Date().toISOString().slice(0, 10),
+          source: prev.find((h) => h.familyId === family.id)?.source ?? ("offline" as const),
         }]),
       );
       setSession({ userId: member.id, familyId: family.id, role: "member" });
@@ -1066,6 +1074,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       currency,
       households,
       householdOfCode,
+      removeHousehold,
       setLang,
       login,
       logout,
@@ -1107,7 +1116,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       duplicates,
       dropDuplicate,
     }),
-    [db, households, householdOfCode, session, lang, currency, setLang, login, logout, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, auth, allowed, addTransaction, updateTransaction, deleteTransaction, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addMember, setMemberRole, deleteMember, setBudget, addTag, deleteTag, registrationChecks, lookupInvite, register, inviteCodeOf, recoverPassword, pendingRecovery, completeRecovery, changeOwnPassword, loginDates, activityFor, removeDormantMember, previewImport, commitImport, duplicates, dropDuplicate],
+    [db, households, householdOfCode, removeHousehold, session, lang, currency, setLang, login, logout, resetDemoData, sync, syncMessage, connectRemote, signInAndConnect, disconnectCloud, auth, allowed, addTransaction, updateTransaction, deleteTransaction, addCategory, updateCategory, deleteCategory, addAccount, deleteAccount, addMember, setMemberRole, deleteMember, setBudget, addTag, deleteTag, registrationChecks, lookupInvite, register, inviteCodeOf, recoverPassword, pendingRecovery, completeRecovery, changeOwnPassword, loginDates, activityFor, removeDormantMember, previewImport, commitImport, duplicates, dropDuplicate],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
